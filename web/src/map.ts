@@ -1,4 +1,4 @@
-import { LngLatBounds, Map, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
+import { type RasterSourceSpecification, FullscreenControl, LngLatBounds, Map, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Track } from "./api.ts";
@@ -6,6 +6,23 @@ import { nearest } from "./charts.ts";
 
 setWorkerUrl(workerUrl);
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
+// Free for non-commercial use with this credit. Ten metres a pixel, so closer than zoom 14 it only gets bigger.
+const SATELLITE: RasterSourceSpecification = {
+  type: "raster",
+  tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"],
+  tileSize: 256,
+  maxzoom: 14,
+  attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)',
+};
+const REMEMBER = "map-satellite";
+const ITALIAN = {
+  "AttributionControl.ToggleAttribution": "Mostra le fonti", "FullscreenControl.Enter": "Schermo intero",
+  "FullscreenControl.Exit": "Esci da schermo intero", "NavigationControl.ResetBearing": "Trascina per ruotare, clicca per il nord",
+  "NavigationControl.ZoomIn": "Ingrandisci", "NavigationControl.ZoomOut": "Riduci",
+  "CooperativeGesturesHandler.WindowsHelpText": "Usa Ctrl e la rotella per ingrandire la mappa",
+  "CooperativeGesturesHandler.MacHelpText": "Usa ⌘ e la rotella per ingrandire la mappa",
+  "CooperativeGesturesHandler.MobileHelpText": "Usa due dita per muovere la mappa",
+};
 
 export function trackMap(host: HTMLElement, track: Track, onHover: (index: number | null) => void) {
   const at: number[] = [];
@@ -17,12 +34,36 @@ export function trackMap(host: HTMLElement, track: Track, onHover: (index: numbe
     points.push([lng, lat]);
   });
   const bounds = points.reduce((box, point) => box.extend(point), new LngLatBounds(points[0], points[0]));
-  const map = new Map({ container: host, style: STYLE, bounds, fitBoundsOptions: { padding: 40 }, cooperativeGestures: true });
+  const map = new Map({ container: host, style: STYLE, bounds, fitBoundsOptions: { padding: 40 }, cooperativeGestures: true, locale: ITALIAN });
+  map.addControl(new FullscreenControl(), "top-right");
   map.addControl(new NavigationControl(), "top-right");
   map.addControl(new ScaleControl());
 
+  let satellite = localStorage.getItem(REMEMBER) === "1";
+  const visibility = () => (satellite ? "visible" : "none");
+  const button = document.createElement("button");
+  const element = document.createElement("div");
+  element.className = "maplibregl-ctrl maplibregl-ctrl-group";
+  element.append(button);
+  button.type = "button";
+  button.className = "satellite";
+  button.textContent = "Satellite";
+  button.setAttribute("aria-pressed", String(satellite));
+  button.addEventListener("click", () => {
+    satellite = !satellite;
+    button.setAttribute("aria-pressed", String(satellite));
+    localStorage.setItem(REMEMBER, satellite ? "1" : "0");
+    if (map.getLayer("satellite")) map.setLayoutProperty("satellite", "visibility", visibility());
+  });
+  map.addControl({ onAdd: () => element, onRemove: () => element.remove() }, "top-left");
+
   const addTrack = () => {
     if (map.getSource("track")) return;
+    // Above every drawn road and building, under the place names, so they stay readable on the photo.
+    const layers = map.getStyle().layers;
+    const names = layers[layers.findLastIndex((layer) => layer.type !== "symbol") + 1]?.id;
+    map.addSource("satellite", SATELLITE);
+    map.addLayer({ id: "satellite", type: "raster", source: "satellite", layout: { visibility: visibility() } }, names);
     map.addSource("track", {
       type: "geojson",
       data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: points } },

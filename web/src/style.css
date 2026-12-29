@@ -97,6 +97,8 @@ form { max-width: 440px; }
 #profiles h2 { margin-top: 26px; font-size: 20px; }
 
 .map { height: min(62vh, 560px); margin-top: 18px; background: light-dark(#e7eeec, #18292d); color: #14211f; }
+.map button.satellite { width: auto; height: 36px; padding: 0 14px; font: 600 15px Barlow, sans-serif; color: #14211f; }
+.map button.satellite[aria-pressed=true] { background: #12343b; color: #fff; }
 .pin { width: 16px; height: 16px; border-radius: 50%; border: 3px solid #fff; background: #12343b; }
 .pin.end { background: #e2440f; }
 .pin.here { width: 20px; height: 20px; background: #14211f; }
