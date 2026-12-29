@@ -258,7 +258,7 @@ async function activityPage(id: string) {
     const missing = { pending: "La traccia arriva con uno dei prossimi aggiornamenti.", none: "Garmin non ha una traccia per questa attività.", failed: "Il file di Garmin non è leggibile.", stored: "" }[a.file_status];
     main.innerHTML = `<section class="page"><a class="more" href="#/attivita">Tutte le attività</a>
       <h1>${esc(a.name)}</h1><p class="sub">${date(a.start_local, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ore ${a.start_local.slice(11, 16)}</p></section>
-      ${maps ? `<div id="map" class="map" aria-label="Mappa della traccia"></div>` : ""}
+      ${maps ? `<div class="map-place"><div class="shade"></div><div id="map" class="map" aria-label="Mappa della traccia"></div></div>` : ""}
       <section class="page">${missing ? `<p class="sub">${missing}</p>` : ""}<div id="profiles"></div>
       <div class="columns inner"><div><h2>Numeri</h2><dl class="pairs">${facts.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
       <form id="notes"><h2>Com'è andata</h2>

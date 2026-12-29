@@ -16,8 +16,8 @@ const SATELLITE: RasterSourceSpecification = {
 };
 const REMEMBER = "map-satellite";
 const ITALIAN = {
-  "AttributionControl.ToggleAttribution": "Mostra le fonti", "FullscreenControl.Enter": "Schermo intero",
-  "FullscreenControl.Exit": "Esci da schermo intero", "NavigationControl.ResetBearing": "Trascina per ruotare, clicca per il nord",
+  "AttributionControl.ToggleAttribution": "Mostra le fonti", "FullscreenControl.Enter": "Apri la mappa grande",
+  "FullscreenControl.Exit": "Chiudi la mappa grande", "NavigationControl.ResetBearing": "Trascina per ruotare, clicca per il nord",
   "NavigationControl.ZoomIn": "Ingrandisci", "NavigationControl.ZoomOut": "Riduci",
   "CooperativeGesturesHandler.WindowsHelpText": "Usa Ctrl e la rotella per ingrandire la mappa",
   "CooperativeGesturesHandler.MacHelpText": "Usa ⌘ e la rotella per ingrandire la mappa",
@@ -35,7 +35,18 @@ export function trackMap(host: HTMLElement, track: Track, onHover: (index: numbe
   });
   const bounds = points.reduce((box, point) => box.extend(point), new LngLatBounds(points[0], points[0]));
   const map = new Map({ container: host, style: STYLE, bounds, fitBoundsOptions: { padding: 40 }, cooperativeGestures: true, locale: ITALIAN });
-  map.addControl(new FullscreenControl(), "top-right");
+  // "Pseudo" keeps the map in the page: style.css opens it as a large popup under the top bar.
+  const large = new FullscreenControl({ pseudo: true });
+  map.addControl(large, "top-right");
+  const close = () => host.querySelector<HTMLElement>(".maplibregl-ctrl-shrink")?.click();
+  const escape = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+  large.on("fullscreenstart", () => {
+    const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+    host.style.setProperty("--bar-bottom", `${bar}px`);
+    document.addEventListener("keydown", escape);
+  });
+  large.on("fullscreenend", () => document.removeEventListener("keydown", escape));
+  host.parentElement!.querySelector(".shade")?.addEventListener("click", close);
   map.addControl(new NavigationControl(), "top-right");
   map.addControl(new ScaleControl());
 
