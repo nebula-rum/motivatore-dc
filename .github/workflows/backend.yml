@@ -35,6 +35,7 @@ jobs:
           npx neon deploy --project-id nameless-frog-65629055 --branch production --update-existing --no-env-pull
         env:
           ALLOWED_ORIGINS: https://nebula-rum.github.io
+          SITE_URL: https://nebula-rum.github.io/motivatore-dc/
       - name: Check that the login, the data and the API answer
         if: steps.key.outputs.found
         run: |

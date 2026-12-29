@@ -34,7 +34,7 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
       },
       body: body && JSON.stringify(body),
     }).catch(() => {
-      throw new Error("Il collegamento con Garmin non risponde: forse non è ancora attivo.");
+      throw new Error("Il servizio del sito non risponde. Riprova tra poco.");
     });
     if (!response.ok) {
       // These answers carry a message written for the person.
@@ -87,13 +87,25 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
     async saveProfile(changes) {
       check(await client.from("profiles").upsert(changes, { onConflict: "user_id" }));
     },
-    async garminSince() {
-      const rows = check<{ connected_at: string }[] | null>(
-        await client.from("connections").select("connected_at").eq("provider", "garmin").limit(1));
-      return rows?.[0]?.connected_at ?? null;
+    async connections() {
+      const rows = check<{ provider: string; connected_at: string }[] | null>(
+        await client.from("connections").select("provider,connected_at"));
+      return Object.fromEntries((rows ?? []).map((row) => [row.provider, row.connected_at]));
+    },
+    async keyDates() {
+      const rows = check<{ provider: string; expires_on: string }[] | null>(
+        await client.from("key_dates").select("provider,expires_on"));
+      return Object.fromEntries((rows ?? []).map((row) => [row.provider, row.expires_on]));
+    },
+    async saveKeyDate(provider, day) {
+      check(day
+        ? await client.from("key_dates").upsert({ provider, expires_on: day }, { onConflict: "user_id,provider" })
+        : await client.from("key_dates").delete().eq("provider", provider));
     },
     connectGarmin: (key) => call("/connections/garmin", "POST", { key }),
     disconnectGarmin: () => call("/connections/garmin", "DELETE"),
+    connectMail: (key) => call("/connections/resend", "POST", { key }),
+    disconnectMail: () => call("/connections/resend", "DELETE"),
     async lastSync() {
       const runs = check<SyncRun[] | null>(
         await client.from("sync_runs").select("started_at,finished_at,status,message,files_left")

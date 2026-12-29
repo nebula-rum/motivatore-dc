@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { createGarmin } from "./lib/garmin.ts";
 import { createHandler } from "./lib/handler.ts";
+import { createMail } from "./lib/mail.ts";
 import { createVault } from "./lib/vault.ts";
 
 const env = (name: string) => {
@@ -35,6 +36,8 @@ const handle = createHandler({
   },
   garmin: (key) => createGarmin(key),
   vault: createVault(env("CONNECTIONS_SECRET")),
+  mail: createMail(),
+  siteUrl: env("SITE_URL"),
   async verifyUser(request) {
     const token = /^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token) return null;

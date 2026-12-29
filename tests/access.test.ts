@@ -64,3 +64,16 @@ test("profile and connections: own rows only, and the key is never readable", as
     "insert into connections (user_id, provider, secret) values ('x', 'garmin', 'z')"])
     await assert.rejects(as(db, ME, sql), /permission denied/);
 });
+
+test("key dates: own rows only, and the record of emails is not writable", async () => {
+  const db = await database();
+  const save = (user: string, day: string) => as(db, user, `insert into key_dates (provider, expires_on) values ('esri', $1)
+    on conflict (user_id, provider) do update set provider = excluded.provider, expires_on = excluded.expires_on`, [day]);
+  await save(OTHER, "2027-05-01");
+  await save(ME, "2027-01-01");
+  await save(ME, "2027-12-01");
+  assert.deepEqual((await as(db, ME, "select expires_on::text as day from key_dates")).rows, [{ day: "2027-12-01" }]);
+  await assert.rejects(as(db, ME, "update key_dates set reminded = 'x'"), /permission denied/);
+  await as(db, ME, "delete from key_dates");
+  assert.deepEqual((await db.query("select user_id from key_dates")).rows, [{ user_id: OTHER }]);
+});

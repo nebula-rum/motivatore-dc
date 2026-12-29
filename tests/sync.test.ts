@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { gunzipSync } from "node:zlib";
 import { test } from "node:test";
 import { GarminError, createGarmin, type Garmin } from "../functions/lib/garmin.ts";
-import { createHandler } from "../functions/lib/handler.ts";
+import { createHandler, type Deps } from "../functions/lib/handler.ts";
 import { runSync, trackKey } from "../functions/lib/sync.ts";
 import { trackFromFit } from "../functions/lib/track.ts";
 import { createVault } from "../functions/lib/vault.ts";
@@ -140,12 +140,13 @@ test("Garmin client: key exchange, renewal on 401, retry on 429, unzip", async (
 });
 
 const SECRET = "a test secret that is long enough to be used";
-async function api(garmin: (key: string) => Garmin) {
+async function api(garmin: (key: string) => Garmin, extra: Partial<Deps> = {}) {
   const db = await database();
   const { store } = memoryStore();
   const handle = createHandler({
     db, store, garmin, vault: createVault(SECRET), allowedOrigins: ["https://site.test"],
     verifyUser: async (request) => request.headers.get("authorization"),
+    mail: async () => { throw new Error("no email expected"); }, siteUrl: "https://site.test/x/", ...extra,
   });
   const call = (method: string, path: string, headers = {}, body?: object) =>
     handle(new Request(`https://api.test${path}`, { method, headers, body: body && JSON.stringify(body) }));

@@ -1,6 +1,8 @@
 import { gunzipSync } from "node:zlib";
 import { runSync, trackKey, type Db, type Store } from "./sync.ts";
 import { GarminError, type Garmin } from "./garmin.ts";
+import { MailError, type SendMail } from "./mail.ts";
+import { emailOf, mailOwner, sendReminders } from "./reminders.ts";
 import type { Vault } from "./vault.ts";
 
 export interface Deps {
@@ -8,6 +10,9 @@ export interface Deps {
   store: Store;
   garmin: (key: string) => Garmin;
   vault: Vault;
+  mail: SendMail;
+  siteUrl: string;
+  now?: () => Date;
   /** The signed-in user's id, or null when the token is missing or invalid. */
   verifyUser: (request: Request) => Promise<string | null>;
   allowedOrigins: string[];
@@ -57,13 +62,44 @@ export function createHandler(deps: Deps) {
     return Response.json({ connected: true });
   }
 
+  /** Email reminders: the key is kept only if a first email really leaves. */
+  async function connectMail(request: Request, userId: string): Promise<Response> {
+    const body = await request.json().catch(() => null);
+    const key = typeof body?.key === "string" ? body.key.trim() : "";
+    if (!/^re_[\w-]{8,200}$/.test(key)) return problem(422, "Le chiavi di Resend iniziano con re_. Controlla di averla copiata tutta.");
+    const to = await emailOf(db, userId);
+    if (!to) return problem(409, "Il tuo account non ha un indirizzo email.");
+    try {
+      await deps.mail(key, {
+        to,
+        subject: "I promemoria sono attivi",
+        text: `Riceverai qui un'email due settimane prima, tre giorni prima e alla scadenza di una chiave.\n\n${deps.siteUrl}#/impostazioni\n`,
+      });
+    } catch (error) {
+      console.error(error);
+      if (error instanceof MailError && error.status === 403)
+        return problem(422, `Resend non può scrivere a ${to}. L'account Resend deve avere questo stesso indirizzo.`);
+      if (error instanceof MailError && error.status < 500 && error.status !== 429)
+        return problem(422, "Resend non accetta questa chiave. Controlla di averla copiata tutta.");
+      return problem(502, "Resend non risponde. Riprova tra qualche minuto.");
+    }
+    await db.query(
+      `insert into connections (user_id, provider, secret) values ($1, 'resend', $2)
+       on conflict (user_id, provider) do update set secret = excluded.secret, connected_at = now()`,
+      [userId, vault.seal(key, mailOwner(userId))],
+    );
+    return Response.json({ connected: true });
+  }
+
   async function route(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     if (request.method === "POST" && pathname === "/jobs/sync") {
       // Neon removes X-Neon-* headers sent by clients, so this one proves the call is the schedule's.
       if (!request.headers.get("x-neon-trigger-invocation-id")) return problem(401, "Not a scheduled call");
-      return Response.json(await syncEveryone());
+      const results = await syncEveryone();
+      await sendReminders({ db, vault, mail: deps.mail, siteUrl: deps.siteUrl, now: deps.now }).catch(console.error);
+      return Response.json(results);
     }
 
     const userId = await deps.verifyUser(request);
@@ -77,10 +113,11 @@ export function createHandler(deps: Deps) {
       return Response.json(await sync(userId, key, 45_000)); // someone is waiting in the browser
     }
 
-    if (pathname === "/connections/garmin") {
-      if (request.method === "POST") return connectGarmin(request, userId);
+    const provider = /^\/connections\/(garmin|resend)$/.exec(pathname)?.[1];
+    if (provider) {
+      if (request.method === "POST") return provider === "garmin" ? connectGarmin(request, userId) : connectMail(request, userId);
       if (request.method === "DELETE") {
-        await db.query("delete from connections where user_id = $1 and provider = 'garmin'", [userId]);
+        await db.query("delete from connections where user_id = $1 and provider = $2", [userId, provider]);
         return Response.json({ connected: false });
       }
     }

@@ -14,7 +14,9 @@ export async function database() {
     create role anonymous; create role authenticated;
     create schema auth; grant usage on schema auth to authenticated;
     create function auth.user_id() returns text language sql stable
-      as $$ select nullif(current_setting('test.uid', true), '') $$;`);
+      as $$ select nullif(current_setting('test.uid', true), '') $$;
+    create schema neon_auth; create table neon_auth."user" (id uuid, email text);
+    insert into neon_auth."user" values ('${ME}', 'me@site.test'), ('${OTHER}', 'other@site.test');`);
   const schema = await readFile(new URL("../db/schema.sql", import.meta.url), "utf8");
   await db.exec(schema);
   await db.exec(schema); // must be safe to run twice

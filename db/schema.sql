@@ -68,9 +68,21 @@ alter table profiles add column if not exists arcgis_key text check (char_length
 -- Other services' keys, encrypted by the API. The website can see that a connection exists, never its key.
 create table if not exists connections (
   user_id      text not null,
-  provider     text not null check (provider in ('garmin')),
+  provider     text not null check (provider in ('garmin', 'resend')),
   secret       text not null,
   connected_at timestamptz not null default now(),
+  primary key (user_id, provider)
+);
+-- For databases made before 'resend' was added.
+alter table connections drop constraint if exists connections_provider_check;
+alter table connections add constraint connections_provider_check check (provider in ('garmin', 'resend'));
+
+-- When each key expires, as told by the person: neither Garmin nor Esri lets the site read it.
+create table if not exists key_dates (
+  user_id    text not null default (auth.user_id()),
+  provider   text not null check (provider in ('garmin', 'esri')),
+  expires_on date not null check (expires_on between '2020-01-01' and '2100-01-01'),
+  reminded   text, -- the last email sent, written by the API
   primary key (user_id, provider)
 );
 
@@ -96,14 +108,16 @@ alter table weights       enable row level security;
 alter table daily_metrics enable row level security;
 alter table profiles      enable row level security;
 alter table connections   enable row level security;
+alter table key_dates     enable row level security;
 alter table sync_state    enable row level security;
 alter table sync_runs     enable row level security;
 
 -- Start from nothing, then grant only what the website needs.
-revoke all on activities, weights, daily_metrics, profiles, connections, sync_state, sync_runs from public, anonymous, authenticated;
+revoke all on activities, weights, daily_metrics, profiles, connections, key_dates, sync_state, sync_runs from public, anonymous, authenticated;
 grant usage on schema public to authenticated;
 grant select on activities, weights, daily_metrics, profiles, sync_runs to authenticated;
 grant select (provider, connected_at) on connections to authenticated;
+grant select (user_id, provider, expires_on), insert (provider, expires_on), update (provider, expires_on), delete on key_dates to authenticated;
 grant update (effort, back_pain, note) on activities to authenticated;
 grant insert (day, kg), update (day, kg), delete on weights to authenticated;
 grant insert (display_name, birth_date, height_cm, goal_kg, avatar, arcgis_key), update (display_name, birth_date, height_cm, goal_kg, avatar, arcgis_key)
@@ -140,6 +154,9 @@ drop policy if exists own_insert on profiles;
 create policy own_insert on profiles for insert to authenticated with check ((select auth.user_id()) = user_id);
 drop policy if exists own_update on profiles;
 create policy own_update on profiles for update to authenticated
+  using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id);
+drop policy if exists own_all on key_dates;
+create policy own_all on key_dates for all to authenticated
   using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id);
 drop policy if exists own_read on connections;
 create policy own_read on connections for select to authenticated using ((select auth.user_id()) = user_id);
