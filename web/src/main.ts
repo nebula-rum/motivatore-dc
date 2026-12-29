@@ -1,6 +1,7 @@
 import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/600.css";
+import "./themes.css";
 import "./style.css";
 import type { Activity, Api, Profile, Weight } from "./api.ts";
 import { barChart, lineChart } from "./charts.ts";
@@ -20,7 +21,9 @@ let visit = 0; // guards against a slow page drawing over the one opened after i
 let filter: SportGroup | "tutto" = "tutto";
 let search = "";
 
-const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"], ["impostazioni", "Impostazioni"]];
+const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"]];
+const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+  <path d="M10.1 5.1L10.3 2.1L13.7 2.1L13.9 5.1L15.5 5.7L17.8 3.8L20.2 6.2L18.3 8.5L18.9 10.1L21.9 10.3L21.9 13.7L18.9 13.9L18.3 15.5L20.2 17.8L17.8 20.2L15.5 18.3L13.9 18.9L13.7 21.9L10.3 21.9L10.1 18.9L8.5 18.3L6.2 20.2L3.8 17.8L5.7 15.5L5.1 13.9L2.1 13.7L2.1 10.3L5.1 10.1L5.7 8.5L3.8 6.2L6.2 3.8L8.5 5.7Z"/><circle cx="12" cy="12" r="3.2"/></svg>`;
 
 async function start() {
   api = live && !new URLSearchParams(location.search).has("demo")
@@ -46,7 +49,7 @@ async function draw(again: boolean) {
     }
     const [page = "", id] = location.hash.replace(/^#\/?/, "").split("/");
     if (!app.querySelector("main")) shell();
-    app.querySelectorAll("nav a").forEach((a) =>
+    app.querySelectorAll("nav a, .gear").forEach((a) =>
       a.toggleAttribute("aria-current", a.getAttribute("href") === `#/${page}`));
     const main = app.querySelector("main")!;
     main.setAttribute("aria-busy", "true");
@@ -76,7 +79,8 @@ function shell() {
     ${api.demo ? `<p class="demo">Dati inventati, per provare il sito. Niente viene salvato.</p>` : ""}
     <header><a class="brand" href="#/">Allenamento</a>
       <nav>${NAV.map(([path, label]) => `<a href="#/${path}">${label}</a>`).join("")}</nav>
-      <a id="me" href="#/impostazioni" aria-label="Profilo"></a><button id="out">Esci</button></header>
+      <div class="mine"><span id="me"></span><button id="out">Esci</button>
+        <a class="gear" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni">${GEAR}</a></div></header>
     <main></main>`;
   api.profile().then(showMe, () => {}); // a missing picture must not stop the page
   app.querySelector("#out")!.addEventListener("click", async () => {

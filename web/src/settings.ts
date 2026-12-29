@@ -1,5 +1,6 @@
 import type { Api, Profile, SyncRun } from "./api.ts";
 import { message } from "./errors.ts";
+import { THEMES, setTheme, theme, type Theme } from "./theme.ts";
 import { date, esc, num, today } from "./format.ts";
 
 const KEY_PAGE = "https://connect.garmin.com/app/settings/personalApiToken";
@@ -42,6 +43,10 @@ export async function settingsPage({ api, render, syncText, showMe }: Page) {
           <label>Altezza in cm<input id="height" type="number" min="100" max="250" inputmode="numeric" value="${profile.height_cm ?? ""}"></label>
           <label>Obiettivo di peso in kg<input id="goal" inputmode="decimal" autocomplete="off" value="${profile.goal_kg === null ? "" : num(profile.goal_kg, 1)}"></label>
           <button class="primary">Salva</button> <span role="status"></span></form></section>
+      <section><h2>Aspetto</h2><p class="sub">Il tema predefinito segue il chiaro o scuro del dispositivo. La scelta vale per questo browser.</p>
+        <div class="themes" role="radiogroup" aria-label="Tema">${Object.entries(THEMES).map(([name, label]) => `<label data-theme="${name}">
+          <input type="radio" name="theme" value="${name}"${name === theme() ? " checked" : ""}>${label}
+          <i aria-hidden="true">${["band", "rule", "bar", "track", "ink"].map((color) => `<b style="background:var(--${color})"></b>`).join("")}</i></label>`).join("")}</div></section>
       <section><h2>Garmin Connect</h2>${since ? `
         <p>Collegato dal ${date(since)}. Attività, peso, sonno e battito arrivano due volte al giorno.</p>
         <p class="sub" id="garmin-state" role="status">${syncText(run)}</p>
@@ -104,6 +109,8 @@ export async function settingsPage({ api, render, syncText, showMe }: Page) {
         status.textContent = `Non salvato: ${message(error)}`;
       }
     });
+
+    $(".themes").addEventListener("change", (event) => setTheme((event.target as HTMLInputElement).value as Theme));
 
     const state = $("#garmin-state");
     const sync = async () => {

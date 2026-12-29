@@ -1,0 +1,50 @@
+/* Every color of the site. A theme is chosen in the settings and kept on <html data-theme>. */
+:root, [data-theme=predefinito] {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #0d1a1d);
+  --ink: light-dark(#14211f, #e9f0ee);
+  --muted: light-dark(#54635f, #9fb0ac);
+  --rule: light-dark(#dbe3e0, #263a3e);
+  --band: #12343b;
+  --on-band: #fff;
+  --band-muted: #b9d0cf;
+  --band-accent: #ff7a45;
+  --track: light-dark(#e2440f, #ff7a45);
+  --on-track: #14211f;
+  --button: light-dark(#12343b, #cfe3e1);
+  --on-button: light-dark(#fff, #0d1a1d);
+  --bar: #5e8a90;
+  --dot: light-dark(#8aa3a5, #6f8c8f);
+  --error: light-dark(#a82c05, #ff9a73);
+  --ground: light-dark(#e7eeec, #18292d);
+}
+
+/* Catppuccin, https://catppuccin.com/palette (MIT license) */
+[data-theme=latte] {
+  color-scheme: light;
+  --bg: #eff1f5; --ink: #4c4f69; --muted: #5c5f77; --rule: #ccd0da;
+  --band: #e6e9ef; --on-band: #4c4f69; --band-muted: #5c5f77; --band-accent: #8839ef;
+  --track: #8839ef; --on-track: #eff1f5; --button: #8839ef; --on-button: #eff1f5;
+  --bar: #7c7f93; --dot: #7c7f93; --error: #d20f39; --ground: #ccd0da;
+}
+[data-theme=frappe] {
+  color-scheme: dark;
+  --bg: #303446; --ink: #c6d0f5; --muted: #b5bfe2; --rule: #414559;
+  --band: #292c3c; --on-band: #c6d0f5; --band-muted: #b5bfe2; --band-accent: #ca9ee6;
+  --track: #ca9ee6; --on-track: #303446; --button: #ca9ee6; --on-button: #303446;
+  --bar: #838ba7; --dot: #838ba7; --error: #e78284; --ground: #414559;
+}
+[data-theme=macchiato] {
+  color-scheme: dark;
+  --bg: #24273a; --ink: #cad3f5; --muted: #b8c0e0; --rule: #363a4f;
+  --band: #1e2030; --on-band: #cad3f5; --band-muted: #b8c0e0; --band-accent: #c6a0f6;
+  --track: #c6a0f6; --on-track: #24273a; --button: #c6a0f6; --on-button: #24273a;
+  --bar: #8087a2; --dot: #8087a2; --error: #ed8796; --ground: #363a4f;
+}
+[data-theme=mocha] {
+  color-scheme: dark;
+  --bg: #1e1e2e; --ink: #cdd6f4; --muted: #bac2de; --rule: #313244;
+  --band: #181825; --on-band: #cdd6f4; --band-muted: #bac2de; --band-accent: #cba6f7;
+  --track: #cba6f7; --on-track: #1e1e2e; --button: #cba6f7; --on-button: #1e1e2e;
+  --bar: #7f849c; --dot: #7f849c; --error: #f38ba8; --ground: #313244;
+}
