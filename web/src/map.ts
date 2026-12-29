@@ -9,10 +9,10 @@ const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 // Free for non-commercial use with this credit. Ten metres a pixel, so closer than zoom 14 it only gets bigger.
 const SATELLITE: RasterSourceSpecification = {
   type: "raster",
-  tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg"],
+  tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg"],
   tileSize: 256,
   maxzoom: 14,
-  attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)',
+  attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
 };
 const REMEMBER = "map-satellite";
 const ITALIAN = {
