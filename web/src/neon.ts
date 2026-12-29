@@ -29,6 +29,8 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
     const response = await fetch(urls.api.replace(/\/$/, "") + path, {
       method,
       headers: { authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    }).catch(() => {
+      throw new Error("Il collegamento con Garmin non risponde: forse non è ancora attivo.");
     });
     if (!response.ok) throw new Error(`Il server ha risposto ${response.status}`);
     return response.json();
