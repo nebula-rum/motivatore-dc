@@ -244,7 +244,10 @@ async function activityPage(id: string) {
   const activity = (await api.activities()).find((a) => a.id === id);
   if (!activity) throw new Error("Questa attività non esiste.");
   const a = activity;
-  const track = a.file_status === "stored" ? await api.track(id) : null;
+  const [track, key] = await Promise.all([
+    a.file_status === "stored" ? api.track(id) : null,
+    a.has_gps ? api.profile().then((profile) => profile.arcgis_key, () => null) : null, // only makes the photos sharper
+  ]);
   const maps = track && a.has_gps ? await import("./map.ts") : null;
   return (main: HTMLElement) => {
     const speed = a.avg_speed_mps && a.distance_m ? `${num(a.avg_speed_mps * 3.6, 1)} km/h` : null;
@@ -308,7 +311,7 @@ async function activityPage(id: string) {
       }));
     }
     if (maps) {
-      const map = maps.trackMap(main.querySelector("#map")!, track, hover);
+      const map = maps.trackMap(main.querySelector("#map")!, track, hover, key);
       linked.push(map);
       cleanup = map.remove;
     }

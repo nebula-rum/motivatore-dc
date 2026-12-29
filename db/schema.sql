@@ -62,6 +62,8 @@ create table if not exists profiles (
   goal_kg      numeric(5, 2) check (goal_kg between 30 and 300),
   avatar       text check (char_length(avatar) <= 100000 and avatar ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
 );
+-- For the sharp satellite photos. The browser sends it with every photo it asks for, and Esri accepts it only from this website.
+alter table profiles add column if not exists arcgis_key text check (char_length(arcgis_key) between 20 and 2000 and arcgis_key ~ '^[A-Za-z0-9._|-]+$');
 
 -- Other services' keys, encrypted by the API. The website can see that a connection exists, never its key.
 create table if not exists connections (
@@ -104,7 +106,7 @@ grant select on activities, weights, daily_metrics, profiles, sync_runs to authe
 grant select (provider, connected_at) on connections to authenticated;
 grant update (effort, back_pain, note) on activities to authenticated;
 grant insert (day, kg), update (day, kg), delete on weights to authenticated;
-grant insert (display_name, birth_date, height_cm, goal_kg, avatar), update (display_name, birth_date, height_cm, goal_kg, avatar)
+grant insert (display_name, birth_date, height_cm, goal_kg, avatar, arcgis_key), update (display_name, birth_date, height_cm, goal_kg, avatar, arcgis_key)
   on profiles to authenticated;
 
 drop policy if exists own_read on activities;

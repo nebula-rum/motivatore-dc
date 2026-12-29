@@ -1,5 +1,6 @@
 import type { Api, Profile, SyncRun } from "./api.ts";
 import { message } from "./errors.ts";
+import { keyWorks } from "./satellite.ts";
 import { THEMES, setTheme, theme, type Theme } from "./theme.ts";
 import { date, esc, num, today } from "./format.ts";
 
@@ -57,6 +58,7 @@ export async function settingsPage({ api, render, syncText, showMe }: Page) {
         <form id="garmin"><label>Chiave personale<input id="key" type="password" required autocomplete="off" spellcheck="false"></label>
           <button class="primary">Collega</button></form>
         <p class="sub" id="garmin-state" role="status"></p>`}</section>
+      <section><h2>Foto satellitari</h2><div id="photos"></div><p class="sub" id="photos-state" role="status"></p></section>
       <section><h2>Strava e komoot</h2><p class="sub">Per ora non serve collegarli: le tue attività arrivano già da Garmin.</p></section>
       </div></section>`;
     const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) => main.querySelector<T>(selector)!;
@@ -110,6 +112,39 @@ export async function settingsPage({ api, render, syncText, showMe }: Page) {
       }
     });
 
+    const drawPhotos = () => {
+      const box = $("#photos"), told = $("#photos-state");
+      box.innerHTML = profile.arcgis_key ? `<p>Le mappe usano le foto nitide di Esri.</p><button class="plain" id="photos-off">Togli la chiave</button>` : `
+        <p>Le foto di base sono sfocate da vicino. Quelle di Esri sono molto più nitide e gratis fino a 2 milioni di riquadri al mese, ma serve una chiave.</p>
+        <ol><li><a href="https://location.arcgis.com/sign-up/" target="_blank" rel="noopener">Crea un account gratuito ArcGIS Location Platform</a>. Lascia spento il pagamento a consumo (pay-as-you-go): oltre la soglia le foto si fermano e non paghi nulla.</li>
+          <li>Apri My portal, poi Content, New item, Developer credentials, API key credentials e scegli Public application.</li>
+          <li>Tra i privilegi scegli solo quelli delle mappe di base (Basemaps). Come referrer scrivi <b>${esc(location.origin)}</b> e come scadenza un anno.</li>
+          <li>Genera la chiave e incollala qui. Sarà visibile nel tuo browser, per questo il referrer è importante.</li></ol>
+        <form id="photos-on"><label>Chiave di Esri<input id="photos-key" required autocomplete="off" spellcheck="false"></label><button class="primary">Usa le foto nitide</button></form>`;
+      box.querySelector("#photos-off")?.addEventListener("click", async () => {
+        try {
+          await save({ arcgis_key: null });
+          told.textContent = "Chiave tolta. Tornano le foto di base.";
+          drawPhotos();
+        } catch (error) {
+          told.textContent = `Chiave non tolta: ${message(error)}`;
+        }
+      });
+      box.querySelector("#photos-on")?.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const key = $("#photos-key").value.trim();
+        told.textContent = "Controllo la chiave con Esri.";
+        try {
+          if (!(await keyWorks(key))) throw new Error("Esri non la accetta. Controlla i privilegi e il referrer.");
+          await save({ arcgis_key: key });
+          told.textContent = "Fatto. Apri una mappa e premi Satellite.";
+          drawPhotos();
+        } catch (error) {
+          told.textContent = `Chiave non salvata: ${message(error)}`;
+        }
+      });
+    };
+    drawPhotos();
     $(".themes").addEventListener("change", (event) => setTheme((event.target as HTMLInputElement).value as Theme));
 
     const state = $("#garmin-state");

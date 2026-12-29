@@ -53,6 +53,9 @@ test("profile and connections: own rows only, and the key is never readable", as
   const mine = await as(db, ME, "select display_name, goal_kg, avatar from profiles");
   assert.deepEqual(mine.rows, [{ display_name: "Io", goal_kg: "90.00", avatar: "data:image/jpeg;base64,AAAA" }]);
   await assert.rejects(save(ME, "avatar", "'https://evil.test/x.png'"), /check constraint/);
+  await save(ME, "arcgis_key", "'AAPT-invented.key_0123456789'");
+  assert.deepEqual((await as(db, ME, "select arcgis_key from profiles")).rows, [{ arcgis_key: "AAPT-invented.key_0123456789" }]);
+  await assert.rejects(save(ME, "arcgis_key", "'not a key &x=1 0123456789'"), /check constraint/);
   await assert.rejects(as(db, ME, `insert into profiles (user_id) values ('${OTHER}')`), /permission denied/);
 
   await db.query("insert into connections (user_id, provider, secret) values ($1, 'garmin', 'x'), ($2, 'garmin', 'y')", [ME, OTHER]);

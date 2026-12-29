@@ -24,11 +24,15 @@ jobs:
       - name: Check the map sources
         run: |
           # Other people's services: a problem here is worth a warning, not a stopped publication.
-          for url in $(grep -ohE 'https://tiles[^"]+' web/src/map.ts | sed 's/{z}/10/;s/{y}/364/;s/{x}/538/'); do
+          for url in $(grep -ohE 'https://tiles[^"]+' web/src/map.ts web/src/satellite.ts | sed 's/{z}/10/;s/{y}/364/;s/{x}/538/'); do
             curl -sS -m 20 -L -o tile -w "%{http_code} %{content_type} %{size_download} $url\n" -H "Origin: https://nebula-rum.github.io" -D h "$url" \
               && grep -qi "^access-control-allow-origin" h && head -1 h | grep -q 200 || echo "::warning::No good answer from $url"
           done
           curl -sS -m 20 https://tiles.maps.eox.at/wmts/1.0.0/WMTSCapabilities.xml | grep -oE "s2cloudless[-0-9]*_3857<" | sort -u | tail -3 || true
+      - name: Check that Esri answers and refuses an invented key
+        run: |
+          curl -sS -m 20 -D - -H "Origin: https://nebula-rum.github.io" -H "Referer: https://nebula-rum.github.io/" \
+            "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/1/0/1?token=invented" | head -c 1500 || true
       - run: npm run build
         env:
           # Public addresses, not secrets: every visitor's browser sees them.

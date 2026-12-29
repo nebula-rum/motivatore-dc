@@ -27,8 +27,8 @@ export interface Weight { id: string; day: string; kg: number; source: "manual" 
 export interface DayMetrics { day: string; resting_hr: number | null; steps: number | null; sleep_s: number | null; sleep_score: number | null }
 export interface SyncRun { started_at: string; finished_at: string | null; status: "running" | "ok" | "partial" | "failed"; message: string | null; files_left: number | null }
 
-export interface Profile { display_name: string | null; birth_date: string | null; height_cm: number | null; goal_kg: number | null; avatar: string | null }
-export const NO_PROFILE: Profile = { display_name: null, birth_date: null, height_cm: null, goal_kg: null, avatar: null };
+export interface Profile { display_name: string | null; birth_date: string | null; height_cm: number | null; goal_kg: number | null; avatar: string | null; arcgis_key: string | null }
+export const NO_PROFILE: Profile = { display_name: null, birth_date: null, height_cm: null, goal_kg: null, avatar: null, arcgis_key: null };
 
 export interface Api {
   demo: boolean;

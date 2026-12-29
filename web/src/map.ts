@@ -1,19 +1,12 @@
-import { type RasterSourceSpecification, FullscreenControl, LngLatBounds, Map, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
+import { FullscreenControl, LngLatBounds, Map, Marker, NavigationControl, ScaleControl, setWorkerUrl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Track } from "./api.ts";
 import { nearest } from "./charts.ts";
+import { BLURRY, sharp } from "./satellite.ts";
 
 setWorkerUrl(workerUrl);
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
-// Free for non-commercial use with this credit. Ten metres a pixel, so closer than zoom 14 it only gets bigger.
-const SATELLITE: RasterSourceSpecification = {
-  type: "raster",
-  tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg"],
-  tileSize: 256,
-  maxzoom: 14,
-  attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)',
-};
 const REMEMBER = "map-satellite";
 const ITALIAN = {
   "AttributionControl.ToggleAttribution": "Mostra le fonti", "FullscreenControl.Enter": "Apri la mappa grande",
@@ -24,7 +17,7 @@ const ITALIAN = {
   "CooperativeGesturesHandler.MobileHelpText": "Usa due dita per muovere la mappa",
 };
 
-export function trackMap(host: HTMLElement, track: Track, onHover: (index: number | null) => void) {
+export function trackMap(host: HTMLElement, track: Track, onHover: (index: number | null) => void, key: string | null) {
   const at: number[] = [];
   const points: [number, number][] = [];
   track.lat.forEach((lat, i) => {
@@ -68,17 +61,33 @@ export function trackMap(host: HTMLElement, track: Track, onHover: (index: numbe
   });
   map.addControl({ onAdd: () => element, onRemove: () => element.remove() }, "top-left");
 
+  let below: string | undefined;
+  const addSatellite = (source: typeof BLURRY) => {
+    map.addSource("satellite", source);
+    map.addLayer({ id: "satellite", type: "raster", source: "satellite", layout: { visibility: visibility() } }, below);
+  };
+  // An expired key must not leave the map empty. Error 404 only means that a place has no closer photo.
+  let refused = !key;
+  map.on("error", (event) => {
+    const { sourceId, error } = event as unknown as { sourceId?: string; error: { status?: number } };
+    if (refused || sourceId !== "satellite" || error.status === 404) return;
+    refused = true;
+    map.removeLayer("satellite");
+    map.removeSource("satellite");
+    addSatellite(BLURRY);
+  });
+
   const addTrack = () => {
     if (map.getSource("track")) return;
     // Above every drawn road and building, under the place names, so they stay readable on the photo.
     const layers = map.getStyle().layers;
-    const names = layers[layers.findLastIndex((layer) => layer.type !== "symbol") + 1]?.id;
-    map.addSource("satellite", SATELLITE);
-    map.addLayer({ id: "satellite", type: "raster", source: "satellite", layout: { visibility: visibility() } }, names);
+    below = layers[layers.findLastIndex((layer) => layer.type !== "symbol") + 1]?.id;
+    addSatellite(key ? sharp(key) : BLURRY);
     map.addSource("track", {
       type: "geojson",
       data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: points } },
     });
+    below ??= "track-edge";
     const layout = { "line-join": "round", "line-cap": "round" } as const;
     map.addLayer({ id: "track-edge", type: "line", source: "track", layout, paint: { "line-color": "#fff", "line-width": 8 } });
     map.addLayer({ id: "track", type: "line", source: "track", layout, paint: { "line-color": "#e2440f", "line-width": 4 } });

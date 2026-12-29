@@ -81,7 +81,7 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
     },
     async profile() {
       const rows = check<Profile[] | null>(
-        await client.from("profiles").select("display_name,birth_date,height_cm,goal_kg,avatar").limit(1));
+        await client.from("profiles").select("display_name,birth_date,height_cm,goal_kg,avatar,arcgis_key").limit(1));
       return rows?.[0] ?? NO_PROFILE;
     },
     async saveProfile(changes) {
