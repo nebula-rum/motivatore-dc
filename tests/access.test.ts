@@ -41,3 +41,23 @@ test("saving a weight twice on one day replaces it", async () => {
   const { rows } = await as(db, ME, "select kg from weights");
   assert.deepEqual(rows, [{ kg: "104.40" }]);
 });
+
+test("profile and connections: own rows only, and the key is never readable", async () => {
+  const db = await database();
+  const save = (user: string, columns: string, values: string) => as(db, user,
+    `insert into profiles (${columns}) values (${values}) on conflict (user_id) do update set
+     ${columns.split(",").map((c) => `${c} = excluded.${c}`).join(",")}`);
+  await save(ME, "display_name,goal_kg", "'Io',90");
+  await save(ME, "avatar", "'data:image/jpeg;base64,AAAA'");
+  await save(OTHER, "display_name", "'Altro'");
+  const mine = await as(db, ME, "select display_name, goal_kg, avatar from profiles");
+  assert.deepEqual(mine.rows, [{ display_name: "Io", goal_kg: "90.00", avatar: "data:image/jpeg;base64,AAAA" }]);
+  await assert.rejects(save(ME, "avatar", "'https://evil.test/x.png'"), /check constraint/);
+  await assert.rejects(as(db, ME, `insert into profiles (user_id) values ('${OTHER}')`), /permission denied/);
+
+  await db.query("insert into connections (user_id, provider, secret) values ($1, 'garmin', 'x'), ($2, 'garmin', 'y')", [ME, OTHER]);
+  assert.equal((await as(db, ME, "select provider, connected_at from connections")).rows.length, 1);
+  for (const sql of ["select secret from connections", "select * from connections", "delete from connections",
+    "insert into connections (user_id, provider, secret) values ('x', 'garmin', 'z')"])
+    await assert.rejects(as(db, ME, sql), /permission denied/);
+});

@@ -1,4 +1,4 @@
-import type { Activity, Api, Track, Weight } from "./api.ts";
+import { NO_PROFILE, type Activity, type Api, type Profile, type Track, type Weight } from "./api.ts";
 import { addDays, today } from "./format.ts";
 
 /** Invented data, so the site can be tried before any account exists. Nothing is saved. */
@@ -7,6 +7,8 @@ export function demoApi(): Api {
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const now = today();
   let signedIn = true;
+  let profile: Profile = { ...NO_PROFILE, display_name: "Prova", goal_kg: 95 };
+  let garminSince: string | null = null;
 
   const names: [string, string, number, number][] = [
     ["Giro del lago", "gravel_cycling", 42, 520], ["Sterrati e argine", "gravel_cycling", 28, 140],
@@ -55,7 +57,6 @@ export function demoApi(): Api {
     demo: true,
     signedInAs: async () => (signedIn ? "prova@example.com" : null),
     signIn: async () => void (signedIn = true),
-    signUp: async () => void (signedIn = true),
     signOut: async () => void (signedIn = false),
     activities: async () => activities,
     saveNotes: async (id, notes) => void Object.assign(activities.find((a) => a.id === id)!, notes),
@@ -70,6 +71,11 @@ export function demoApi(): Api {
     days: async () => Array.from({ length: 14 }, (_, i) => ({
       day: addDays(now, -i), resting_hr: 58 + (i % 4), steps: 4000 + 700 * (i % 5), sleep_s: 25000 + 900 * (i % 4), sleep_score: 70 + (i % 9),
     })),
+    profile: async () => profile,
+    saveProfile: async (changes) => void (profile = { ...profile, ...changes }),
+    garminSince: async () => garminSince,
+    connectGarmin: async () => void (garminSince = new Date().toISOString()),
+    disconnectGarmin: async () => void (garminSince = null),
     lastSync: async () => ({ started_at: new Date().toISOString(), finished_at: new Date().toISOString(), status: "ok", message: null, files_left: 0 }),
     syncNow: async () => ({ status: "ok", message: null, filesLeft: 0 }),
   };

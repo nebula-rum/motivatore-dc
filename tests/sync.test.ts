@@ -5,6 +5,7 @@ import { GarminError, createGarmin, type Garmin } from "../functions/lib/garmin.
 import { createHandler } from "../functions/lib/handler.ts";
 import { runSync, trackKey } from "../functions/lib/sync.ts";
 import { trackFromFit } from "../functions/lib/track.ts";
+import { createVault } from "../functions/lib/vault.ts";
 import { ME, OTHER, database, fit, memoryStore, zipped } from "./helpers.ts";
 
 const activity = (id: number, day = "05") => ({
@@ -16,6 +17,7 @@ const activity = (id: number, day = "05") => ({
 function fakeGarmin(list: object[], overrides: Partial<Garmin> = {}) {
   const calls: [string, Record<string, string | number> | undefined][] = [];
   const garmin: Garmin = {
+    check: async () => {},
     async json(path, query) {
       calls.push([path, query]);
       if (path.includes("/activities/")) return list.slice(Number(query!.start), Number(query!.start) + 100);
@@ -137,21 +139,30 @@ test("Garmin client: key exchange, renewal on 401, retry on 429, unzip", async (
   await assert.rejects(garmin.fitFile("../x"), /activity id/);
 });
 
-test("API: who may call what", async () => {
+const SECRET = "a test secret that is long enough to be used";
+async function api(garmin: (key: string) => Garmin) {
   const db = await database();
   const { store } = memoryStore();
-  const { garmin } = fakeGarmin([activity(1)]);
   const handle = createHandler({
-    db, store, garmin: () => garmin, syncUserId: ME, allowedOrigins: ["https://site.test"],
+    db, store, garmin, vault: createVault(SECRET), allowedOrigins: ["https://site.test"],
     verifyUser: async (request) => request.headers.get("authorization"),
   });
-  const call = (method: string, path: string, headers = {}) =>
-    handle(new Request(`https://api.test${path}`, { method, headers }));
+  const call = (method: string, path: string, headers = {}, body?: object) =>
+    handle(new Request(`https://api.test${path}`, { method, headers, body: body && JSON.stringify(body) }));
+  return { db, store, call };
+}
+const scheduled = { "x-neon-trigger-invocation-id": "1" };
+
+test("API: who may call what", async () => {
+  const { garmin } = fakeGarmin([activity(1)]);
+  const { db, store, call } = await api(() => garmin);
 
   assert.equal((await call("POST", "/jobs/sync")).status, 401);
   assert.equal((await call("POST", "/sync")).status, 401);
-  assert.equal((await call("POST", "/sync", { authorization: OTHER })).status, 403);
-  assert.equal((await (await call("POST", "/jobs/sync", { "x-neon-trigger-invocation-id": "1" })).json()).status, "ok");
+  assert.equal((await call("POST", "/connections/garmin", {}, { key: "KEY-OF-ME" })).status, 401);
+  assert.equal((await call("POST", "/connections/garmin", { authorization: ME }, { key: "KEY-OF-ME" })).status, 200);
+  assert.equal((await call("POST", "/sync", { authorization: OTHER })).status, 409);
+  assert.deepEqual(await (await call("POST", "/jobs/sync", scheduled)).json(), ["ok"]);
 
   const id = (await db.query<any>("select id from activities")).rows[0].id;
   const mine = await call("GET", `/activities/${id}/track`, { authorization: ME, origin: "https://site.test" });
@@ -161,4 +172,42 @@ test("API: who may call what", async () => {
   assert.equal((await call("GET", "/activities/zzz/track", { authorization: ME })).status, 404);
   const elsewhere = await call("OPTIONS", "/sync", { origin: "https://evil.test" });
   assert.equal(elsewhere.headers.get("access-control-allow-origin"), null);
+});
+
+test("Garmin keys: checked, encrypted, used for their owner only, forgotten on disconnect", async () => {
+  const used: string[] = [];
+  const { db, call } = await api((key) => {
+    used.push(key);
+    const { garmin } = fakeGarmin([activity(1)]);
+    garmin.check = async () => { if (key.startsWith("BAD")) throw new GarminError(401, "la chiave personale"); };
+    return garmin;
+  });
+  const connect = (user: string, key: unknown) => call("POST", "/connections/garmin", { authorization: user }, { key });
+
+  for (const wrong of ["", "short", "two words here", 12345678]) assert.equal((await connect(ME, wrong)).status, 422);
+  assert.equal(used.length, 0);
+  const refused = await connect(ME, "BAD-KEY-1");
+  assert.equal(refused.status, 422);
+  assert.match((await refused.json()).error, /non accetta/);
+  assert.equal((await db.query("select 1 from connections")).rows.length, 0);
+
+  await connect(ME, " KEY-OF-ME ");
+  await connect(OTHER, "KEY-OF-OTHER");
+  const { rows } = await db.query<any>("select user_id, secret from connections order by connected_at");
+  assert.ok(rows.every((r) => !Buffer.from(r.secret, "base64").toString("latin1").includes("KEY-OF")));
+
+  used.length = 0;
+  assert.deepEqual(await (await call("POST", "/jobs/sync", scheduled)).json(), ["ok", "ok"]);
+  assert.deepEqual(used, ["KEY-OF-ME", "KEY-OF-OTHER"]);
+  assert.equal((await db.query("select 1 from activities")).rows.length, 2);
+
+  // A sealed key copied onto someone else's row does not open, and does not stop the others.
+  await db.query("update connections set secret = $1 where user_id = $2", [rows[1].secret, ME]);
+  assert.deepEqual(await (await call("POST", "/jobs/sync", scheduled)).json(), ["unreadable key", "ok"]);
+  assert.equal((await call("POST", "/sync", { authorization: ME })).status, 409);
+  assert.equal(createVault(`${SECRET} changed`).open(rows[1].secret, `${OTHER}:garmin`), null);
+
+  assert.equal((await call("DELETE", "/connections/garmin", { authorization: ME })).status, 200);
+  assert.deepEqual((await db.query("select user_id from connections")).rows, [{ user_id: OTHER }]);
+  assert.equal((await db.query("select 1 from activities where user_id = $1", [ME])).rows.length, 1);
 });

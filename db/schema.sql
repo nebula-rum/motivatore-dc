@@ -53,6 +53,25 @@ create table if not exists daily_metrics (
   primary key (user_id, day)
 );
 
+-- Written by the person in the settings. The picture is a small square, resized in the browser.
+create table if not exists profiles (
+  user_id      text primary key default (auth.user_id()),
+  display_name text check (char_length(display_name) <= 80),
+  birth_date   date check (birth_date >= '1900-01-01'),
+  height_cm    smallint check (height_cm between 100 and 250),
+  goal_kg      numeric(5, 2) check (goal_kg between 30 and 300),
+  avatar       text check (char_length(avatar) <= 100000 and avatar ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+);
+
+-- Other services' keys, encrypted by the API. The website can see that a connection exists, never its key.
+create table if not exists connections (
+  user_id      text not null,
+  provider     text not null check (provider in ('garmin')),
+  secret       text not null,
+  connected_at timestamptz not null default now(),
+  primary key (user_id, provider)
+);
+
 create table if not exists sync_state (
   user_id          text primary key,
   history_complete boolean not null default false
@@ -73,15 +92,20 @@ create unique index if not exists sync_runs_one_running on sync_runs (user_id) w
 alter table activities    enable row level security;
 alter table weights       enable row level security;
 alter table daily_metrics enable row level security;
+alter table profiles      enable row level security;
+alter table connections   enable row level security;
 alter table sync_state    enable row level security;
 alter table sync_runs     enable row level security;
 
 -- Start from nothing, then grant only what the website needs.
-revoke all on activities, weights, daily_metrics, sync_state, sync_runs from public, anonymous, authenticated;
+revoke all on activities, weights, daily_metrics, profiles, connections, sync_state, sync_runs from public, anonymous, authenticated;
 grant usage on schema public to authenticated;
-grant select on activities, weights, daily_metrics, sync_runs to authenticated;
+grant select on activities, weights, daily_metrics, profiles, sync_runs to authenticated;
+grant select (provider, connected_at) on connections to authenticated;
 grant update (effort, back_pain, note) on activities to authenticated;
 grant insert (day, kg), update (day, kg), delete on weights to authenticated;
+grant insert (display_name, birth_date, height_cm, goal_kg, avatar), update (display_name, birth_date, height_cm, goal_kg, avatar)
+  on profiles to authenticated;
 
 drop policy if exists own_read on activities;
 create policy own_read on activities for select to authenticated using ((select auth.user_id()) = user_id);
@@ -107,3 +131,13 @@ drop policy if exists own_read on daily_metrics;
 create policy own_read on daily_metrics for select to authenticated using ((select auth.user_id()) = user_id);
 drop policy if exists own_read on sync_runs;
 create policy own_read on sync_runs for select to authenticated using ((select auth.user_id()) = user_id);
+
+drop policy if exists own_read on profiles;
+create policy own_read on profiles for select to authenticated using ((select auth.user_id()) = user_id);
+drop policy if exists own_insert on profiles;
+create policy own_insert on profiles for insert to authenticated with check ((select auth.user_id()) = user_id);
+drop policy if exists own_update on profiles;
+create policy own_update on profiles for update to authenticated
+  using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id);
+drop policy if exists own_read on connections;
+create policy own_read on connections for select to authenticated using ((select auth.user_id()) = user_id);

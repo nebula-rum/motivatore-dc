@@ -2,7 +2,7 @@ import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/600.css";
 import "./style.css";
-import type { Activity, Api, Weight } from "./api.ts";
+import type { Activity, Api, Profile, Weight } from "./api.ts";
 import { barChart, lineChart } from "./charts.ts";
 import {
   SPORTS, addDays, date, daysBetween, esc, hours, kg, km, metres, monday, num, onePerDay, shortDate,
@@ -19,7 +19,7 @@ let visit = 0; // guards against a slow page drawing over the one opened after i
 let filter: SportGroup | "tutto" = "tutto";
 let search = "";
 
-const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"]];
+const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"], ["impostazioni", "Impostazioni"]];
 
 async function start() {
   api = live && !new URLSearchParams(location.search).has("demo")
@@ -45,7 +45,8 @@ async function render() {
     const main = app.querySelector("main")!;
     main.setAttribute("aria-busy", "true");
     const draw = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
-      : page === "peso" ? await weightPage() : await overviewPage();
+      : page === "peso" ? await weightPage()
+      : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe }) : await overviewPage();
     if (mine !== visit) return;
     main.removeAttribute("aria-busy");
     draw(main);
@@ -66,8 +67,9 @@ function shell() {
     ${api.demo ? `<p class="demo">Dati inventati, per provare il sito. Niente viene salvato.</p>` : ""}
     <header><a class="brand" href="#/">Allenamento</a>
       <nav>${NAV.map(([path, label]) => `<a href="#/${path}">${label}</a>`).join("")}</nav>
-      <button id="out">Esci</button></header>
+      <a id="me" href="#/impostazioni" aria-label="Profilo"></a><button id="out">Esci</button></header>
     <main></main>`;
+  api.profile().then(showMe, () => {}); // a missing picture must not stop the page
   app.querySelector("#out")!.addEventListener("click", async () => {
     await api.signOut();
     app.innerHTML = "";
@@ -76,27 +78,30 @@ function shell() {
   });
 }
 
+function showMe(profile: Profile) {
+  const me = app.querySelector("#me");
+  if (me) me.innerHTML = profile.avatar ? `<img src="${esc(profile.avatar)}" alt="" width="36" height="36">` : "";
+}
+
 function loginPage() {
   app.innerHTML = `<div class="login"><form id="login">
       <h1>Allenamento</h1>
       <label>Email<input id="email" type="email" autocomplete="username" required></label>
       <label>Password<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
       <p class="error" role="alert"></p>
-      <button class="primary" value="in">Entra</button>
-      <button value="up" class="plain">Crea il tuo account</button>
+      <button class="primary">Entra</button>
     </form></div>`;
   const form = app.querySelector("form")!;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const [email, password] = ["#email", "#password"].map((s) => form.querySelector<HTMLInputElement>(s)!.value);
-    const creating = (event.submitter as HTMLButtonElement | null)?.value === "up";
     form.querySelectorAll("button").forEach((b) => (b.disabled = true));
     try {
-      await (creating ? api.signUp(email!, password!) : api.signIn(email!, password!));
+      await api.signIn(email!, password!);
       app.innerHTML = "";
       await render();
     } catch (error) {
-      form.querySelector(".error")!.textContent = `${creating ? "Account non creato" : "Accesso non riuscito"}: ${message(error)}`;
+      form.querySelector(".error")!.textContent = `Accesso non riuscito: ${message(error)}`;
       form.querySelectorAll("button").forEach((b) => (b.disabled = false));
     }
   });
@@ -307,13 +312,18 @@ function weightChart(host: HTMLElement, points: Weight[], line: number[], height
   });
 }
 
+function toGoal(now: number, goal: number): string {
+  const left = Math.round((now - goal) * 10) / 10;
+  return left === 0 ? `Sei al tuo obiettivo di ${kg(goal)}.` : `Obiettivo ${kg(goal)}: ${left > 0 ? "sei sopra" : "sei sotto"} di ${kg(Math.abs(left))}.`;
+}
+
 async function weightPage() {
-  const weights = await api.weights();
+  const [weights, { goal_kg: goal }] = await Promise.all([api.weights(), api.profile()]);
   return (main: HTMLElement) => {
     const points = onePerDay(weights);
     const line = trend(points);
     main.innerHTML = `<section class="page"><h1>Peso</h1>
-      ${points.length ? `<p class="big">${kg(line.at(-1)!)}</p><p class="sub">La linea toglie gli alti e bassi di ogni giorno. I punti sono le pesate.</p><div id="chart"></div>`
+      ${points.length ? `<p class="big">${kg(line.at(-1)!)}</p><p class="sub">La linea toglie gli alti e bassi di ogni giorno. I punti sono le pesate.</p>${goal ? `<p>${toGoal(line.at(-1)!, goal)}</p>` : ""}<div id="chart"></div>`
         : `<p class="sub">Aggiungi la prima pesata, oppure collega Garmin.</p>`}
       <div class="columns inner">
         <form id="add"><h2>Nuova pesata</h2>

@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import pg from "pg";
 import { createGarmin } from "./lib/garmin.ts";
 import { createHandler } from "./lib/handler.ts";
+import { createVault } from "./lib/vault.ts";
 
 const env = (name: string) => {
   const value = process.env[name];
@@ -32,7 +33,8 @@ const handle = createHandler({
       }
     },
   },
-  garmin: () => createGarmin(env("GARMIN_PERSONAL_API_KEY")),
+  garmin: (key) => createGarmin(key),
+  vault: createVault(env("CONNECTIONS_SECRET")),
   async verifyUser(request) {
     const token = /^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token) return null;
@@ -43,7 +45,6 @@ const handle = createHandler({
       return null;
     }
   },
-  syncUserId: env("SYNC_USER_ID"),
   allowedOrigins: env("ALLOWED_ORIGINS").split(",").map((origin) => origin.trim()),
 });
 

@@ -1,0 +1,146 @@
+import type { Api, Profile, SyncRun } from "./api.ts";
+import { date, esc, num, today } from "./format.ts";
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const KEY_PAGE = "https://connect.garmin.com/app/settings/personalApiToken";
+
+interface Page {
+  api: Api;
+  render: () => Promise<void>;
+  syncText: (run: SyncRun | null) => string;
+  showMe: (profile: Profile) => void;
+}
+
+/** Cuts the middle square out of a photo and makes it small enough to keep in the profile. */
+async function smallSquare(file: File): Promise<string> {
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error("questo file non si apre come immagine. Prova con un JPG o un PNG.");
+  });
+  const side = Math.min(image.width, image.height);
+  const canvas = Object.assign(document.createElement("canvas"), { width: 256, height: 256 });
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#fff"; // JPEG has no transparency
+  context.fillRect(0, 0, 256, 256);
+  context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
+  image.close();
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+export async function settingsPage({ api, render, syncText, showMe }: Page) {
+  const [saved, email, since, run] = await Promise.all([api.profile(), api.signedInAs(), api.garminSince(), api.lastSync()]);
+  return (main: HTMLElement) => {
+    let profile = saved;
+    main.innerHTML = `<section class="page"><h1>Impostazioni</h1><div class="settings">
+      <section><h2>Profilo</h2><p class="sub">${esc(email)}</p>
+        <div class="portrait"><span id="face"></span>
+          <input id="file" type="file" accept="image/*" hidden>
+          <span><button class="primary" id="pick">Scegli una foto</button><button class="plain" id="remove">Togli</button></span></div>
+        <p class="error" id="photo-error" role="alert"></p>
+        <form id="profile">
+          <label>Nome<input id="name" maxlength="80" autocomplete="name" value="${esc(profile.display_name)}"></label>
+          <label>Data di nascita<input id="birth" type="date" min="1900-01-01" max="${today()}" autocomplete="bday" value="${esc(profile.birth_date)}"></label>
+          <label>Altezza in cm<input id="height" type="number" min="100" max="250" inputmode="numeric" value="${profile.height_cm ?? ""}"></label>
+          <label>Obiettivo di peso in kg<input id="goal" inputmode="decimal" autocomplete="off" value="${profile.goal_kg === null ? "" : num(profile.goal_kg, 1)}"></label>
+          <button class="primary">Salva</button> <span role="status"></span></form></section>
+      <section><h2>Garmin Connect</h2>${since ? `
+        <p>Collegato dal ${date(since)}. Attività, peso, sonno e battito arrivano due volte al giorno.</p>
+        <p class="sub" id="garmin-state" role="status">${syncText(run)}</p>
+        <button class="primary" id="sync">Aggiorna ora</button><button class="plain" id="disconnect">Scollega</button>` : `
+        <p>Collega il tuo account per ricevere attività, peso, sonno e battito. Il sito può solo leggere i dati, non modificarli.</p>
+        <ol><li>Apri la <a href="${KEY_PAGE}" target="_blank" rel="noopener">pagina delle chiavi di Garmin</a> e crea una chiave personale.</li>
+          <li>Copiala e incollala qui sotto. Viene salvata cifrata e non è più visibile, nemmeno a te.</li></ol>
+        <form id="garmin"><label>Chiave personale<input id="key" type="password" required autocomplete="off" spellcheck="false"></label>
+          <button class="primary">Collega</button></form>
+        <p class="sub" id="garmin-state" role="status"></p>`}</section>
+      <section><h2>Strava e komoot</h2><p class="sub">Per ora non serve collegarli: le tue attività arrivano già da Garmin.</p></section>
+      </div></section>`;
+    const $ = <T extends HTMLElement = HTMLInputElement>(selector: string) => main.querySelector<T>(selector)!;
+
+    const drawFace = () => {
+      const initial = (profile.display_name || email || "?")[0]!.toUpperCase();
+      $("#face").outerHTML = profile.avatar
+        ? `<img id="face" class="face" src="${esc(profile.avatar)}" alt="La tua foto">`
+        : `<span id="face" class="face" aria-hidden="true">${esc(initial)}</span>`;
+      $("#remove").hidden = !profile.avatar;
+      showMe(profile);
+    };
+    const save = async (changes: Partial<Profile>) => {
+      await api.saveProfile(changes);
+      profile = { ...profile, ...changes };
+      drawFace();
+    };
+    drawFace();
+
+    const savePhoto = async (picture: () => Promise<string> | null) => {
+      $("#photo-error").textContent = "";
+      try {
+        await save({ avatar: await picture() });
+      } catch (error) {
+        $("#photo-error").textContent = `Foto non salvata: ${message(error)}`;
+      }
+    };
+    $("#pick").addEventListener("click", () => $("#file").click());
+    $("#remove").addEventListener("click", () => savePhoto(() => null));
+    $("#file").addEventListener("change", async () => {
+      const file = $("#file").files?.[0];
+      if (file) await savePhoto(() => smallSquare(file));
+      $("#file").value = "";
+    });
+
+    $("#profile").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = $("#profile [role=status]");
+      const goal = $("#goal").value.trim() ? Number($("#goal").value.trim().replace(",", ".")) : null;
+      if (goal !== null && !(goal >= 30 && goal <= 300)) return void (status.textContent = "Scrivi un obiettivo tra 30 e 300 kg.");
+      try {
+        await save({
+          display_name: $("#name").value.trim() || null,
+          birth_date: $("#birth").value || null,
+          height_cm: $("#height").value ? Number($("#height").value) : null,
+          goal_kg: goal,
+        });
+        status.textContent = "Salvato";
+      } catch (error) {
+        status.textContent = `Non salvato: ${message(error)}`;
+      }
+    });
+
+    const state = $("#garmin-state");
+    const sync = async () => {
+      state.textContent = "Aggiornamento in corso, la prima volta può volerci un minuto.";
+      await api.syncNow();
+    };
+    /** Runs one Garmin action with its button off, then draws the page again. */
+    const act = async (button: HTMLButtonElement, failed: string, action: () => Promise<void>) => {
+      button.disabled = true;
+      try {
+        await action();
+        if (state.isConnected) await render();
+      } catch (error) {
+        state.textContent = `${failed} ${message(error)}`;
+        button.disabled = false;
+      }
+    };
+    main.querySelector("#garmin")?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      act($<HTMLButtonElement>("#garmin button"), "Garmin non è collegato.", async () => {
+        state.textContent = "Controllo la chiave con Garmin.";
+        await api.connectGarmin($("#key").value.trim());
+        // Connected: a problem with the first update shows in the page as its state.
+        await sync().catch(console.error);
+      });
+    });
+    main.querySelector<HTMLButtonElement>("#sync")?.addEventListener("click", (event) =>
+      act(event.currentTarget as HTMLButtonElement, "Aggiornamento non riuscito.", sync));
+    main.querySelector<HTMLButtonElement>("#disconnect")?.addEventListener("click", (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      if (!button.dataset.sure) {
+        button.dataset.sure = "1";
+        button.textContent = "Conferma: scollega Garmin";
+        state.textContent = "I dati già arrivati restano. Per ricollegarti servirà di nuovo una chiave.";
+        return;
+      }
+      act(button, "Garmin è ancora collegato.", () => api.disconnectGarmin());
+    });
+  };
+}

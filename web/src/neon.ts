@@ -1,5 +1,5 @@
 import { createClient } from "@neon/neon-js/supabase";
-import type { Activity, Api, DayMetrics, SyncRun, Weight } from "./api.ts";
+import { NO_PROFILE, type Activity, type Api, type DayMetrics, type Profile, type SyncRun, type Weight } from "./api.ts";
 
 const ACTIVITY =
   "id,name,sport,start_local,duration_s,moving_s,distance_m,ascent_m,avg_speed_mps,avg_hr,max_hr," +
@@ -24,15 +24,23 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
     }
   }
 
-  async function call(path: string, method = "GET"): Promise<any> {
+  async function call(path: string, method = "GET", body?: object): Promise<any> {
     const { data } = await client.auth.getSession();
     const response = await fetch(urls.api.replace(/\/$/, "") + path, {
       method,
-      headers: { authorization: `Bearer ${data.session?.access_token ?? ""}` },
+      headers: {
+        authorization: `Bearer ${data.session?.access_token ?? ""}`,
+        ...(body && { "content-type": "application/json" }),
+      },
+      body: body && JSON.stringify(body),
     }).catch(() => {
       throw new Error("Il collegamento con Garmin non risponde: forse non è ancora attivo.");
     });
-    if (!response.ok) throw new Error(`Il server ha risposto ${response.status}`);
+    if (!response.ok) {
+      // These answers carry a message written for the person.
+      const told = [409, 422, 502].includes(response.status) && (await response.json().catch(() => null))?.error;
+      throw new Error(told || `Il server ha risposto ${response.status}`);
+    }
     return response.json();
   }
 
@@ -45,9 +53,6 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
     async signIn(email, password) {
       const { error } = await client.auth.signInWithPassword({ email, password });
       if (error) throw new Error(error.message);
-    },
-    async signUp(email, password) {
-      check(await client.auth.signUp({ email, password, options: { data: { displayName: email.split("@")[0] } } }));
     },
     async signOut() {
       const { error } = await client.auth.signOut();
@@ -74,6 +79,21 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
         await client.from("daily_metrics").select("day,resting_hr,steps,sleep_s,sleep_score")
           .order("day", { ascending: false }).limit(14)) ?? [];
     },
+    async profile() {
+      const rows = check<Profile[] | null>(
+        await client.from("profiles").select("display_name,birth_date,height_cm,goal_kg,avatar").limit(1));
+      return rows?.[0] ?? NO_PROFILE;
+    },
+    async saveProfile(changes) {
+      check(await client.from("profiles").upsert(changes, { onConflict: "user_id" }));
+    },
+    async garminSince() {
+      const rows = check<{ connected_at: string }[] | null>(
+        await client.from("connections").select("connected_at").eq("provider", "garmin").limit(1));
+      return rows?.[0]?.connected_at ?? null;
+    },
+    connectGarmin: (key) => call("/connections/garmin", "POST", { key }),
+    disconnectGarmin: () => call("/connections/garmin", "DELETE"),
     async lastSync() {
       const runs = check<SyncRun[] | null>(
         await client.from("sync_runs").select("started_at,finished_at,status,message,files_left")

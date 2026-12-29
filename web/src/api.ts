@@ -27,11 +27,13 @@ export interface Weight { id: string; day: string; kg: number; source: "manual" 
 export interface DayMetrics { day: string; resting_hr: number | null; steps: number | null; sleep_s: number | null; sleep_score: number | null }
 export interface SyncRun { started_at: string; finished_at: string | null; status: "running" | "ok" | "partial" | "failed"; message: string | null; files_left: number | null }
 
+export interface Profile { display_name: string | null; birth_date: string | null; height_cm: number | null; goal_kg: number | null; avatar: string | null }
+export const NO_PROFILE: Profile = { display_name: null, birth_date: null, height_cm: null, goal_kg: null, avatar: null };
+
 export interface Api {
   demo: boolean;
   signedInAs(): Promise<string | null>;
   signIn(email: string, password: string): Promise<void>;
-  signUp(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   activities(): Promise<Activity[]>;
   saveNotes(id: string, notes: ActivityNotes): Promise<void>;
@@ -41,6 +43,13 @@ export interface Api {
   deleteWeight(id: string): Promise<void>;
   /** The latest days, newest first. */
   days(): Promise<DayMetrics[]>;
+  profile(): Promise<Profile>;
+  /** Changes only the fields given. */
+  saveProfile(changes: Partial<Profile>): Promise<void>;
+  /** When Garmin was connected, or null. */
+  garminSince(): Promise<string | null>;
+  connectGarmin(key: string): Promise<void>;
+  disconnectGarmin(): Promise<void>;
   lastSync(): Promise<SyncRun | null>;
   syncNow(): Promise<{ status: string; message: string | null; filesLeft: number }>;
 }

@@ -1,0 +1,37 @@
+# Deploys the API and its schedule to Neon when they change, or by hand from the Actions tab.
+name: Deploy backend
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [functions/**, neon.ts, package-lock.json, .github/workflows/backend.yml]
+permissions:
+  contents: read
+concurrency: { group: backend }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - name: Look for the Neon key
+        id: key
+        run: |
+          if [ -n "$NEON_API_KEY" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Nothing deployed: the NEON_API_KEY secret is missing."; fi
+      - uses: actions/checkout@v7
+        if: steps.key.outputs.found
+      - uses: actions/setup-node@v7
+        if: steps.key.outputs.found
+        with: { node-version: 24, cache: npm }
+      - if: steps.key.outputs.found
+        run: npm ci && npm run typecheck && npm test
+      - if: steps.key.outputs.found
+        run: |
+          # Stable between deploys, different from the key itself, and never stored in the database.
+          CONNECTIONS_SECRET=$(printf 'connections:%s' "$NEON_API_KEY" | sha256sum | cut -d' ' -f1)
+          echo "::add-mask::$CONNECTIONS_SECRET"
+          export CONNECTIONS_SECRET
+          npx neon deploy --project-id nameless-frog-65629055 --branch production --update-existing --no-env-pull
+        env:
+          ALLOWED_ORIGINS: https://nebula-rum.github.io

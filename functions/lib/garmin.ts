@@ -13,6 +13,8 @@ export class GarminError extends Error {
 }
 
 export interface Garmin {
+  /** Throws a GarminError when Garmin refuses the key. */
+  check(): Promise<void>;
   json(path: string, query?: Record<string, string | number>): Promise<unknown>;
   /** The original FIT file of an activity, or null when Garmin has none. */
   fitFile(activityId: string): Promise<Uint8Array | null>;
@@ -57,6 +59,9 @@ export function createGarmin(apiKey: string, fetchImpl: typeof fetch = fetch, pa
   }
 
   return {
+    async check() {
+      token = await newToken();
+    },
     async json(path, query = {}) {
       const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
       const response = await get(params.size ? `${path}?${params}` : path, "application/json");

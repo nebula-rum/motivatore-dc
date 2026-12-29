@@ -9,8 +9,8 @@ export default defineConfig({
       name: "Training API",
       source: "./functions/api.ts",
       env: {
-        GARMIN_PERSONAL_API_KEY: { value: process.env.GARMIN_PERSONAL_API_KEY, required: true },
-        SYNC_USER_ID: { value: process.env.SYNC_USER_ID, required: true },
+        // Encrypts the keys people save in the site's settings.
+        CONNECTIONS_SECRET: { value: process.env.CONNECTIONS_SECRET, required: true },
         ALLOWED_ORIGINS: { value: process.env.ALLOWED_ORIGINS, required: true, type: "config" },
       },
     },
