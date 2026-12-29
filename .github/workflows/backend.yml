@@ -35,3 +35,12 @@ jobs:
           npx neon deploy --project-id nameless-frog-65629055 --branch production --update-existing --no-env-pull
         env:
           ALLOWED_ORIGINS: https://nebula-rum.github.io
+      - name: Check that the API answers
+        if: steps.key.outputs.found
+        run: |
+          # Without a sign-in the right answer is 401, with permission for the website to read it.
+          curl -sS -m 30 --retry 3 --retry-all-errors -D headers -o body -X POST -H "Origin: https://nebula-rum.github.io" \
+            https://br-lingering-fire-bgtkw5l3-api.compute.c-9.eu-central-1.aws.neon.tech/sync
+          cat headers body
+          grep -q "^HTTP.* 401" headers
+          grep -qi "^access-control-allow-origin: https://nebula-rum.github.io" headers
