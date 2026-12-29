@@ -28,4 +28,4 @@ The Garmin key lasts one year at most. When it expires the site says so: create 
 
 Set the three `VITE_*` addresses as repository variables, choose GitHub Actions as the Pages source, add the
 site's address to `ALLOWED_ORIGINS` and to the trusted domains in Neon Auth, then run the "Publish website" workflow.
-The code holds no personal data or keys. Keep it that way before making the repository public.
+The repository is public: never commit keys, `.env` files or personal data.
