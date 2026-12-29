@@ -35,9 +35,16 @@ jobs:
           npx neon deploy --project-id nameless-frog-65629055 --branch production --update-existing --no-env-pull
         env:
           ALLOWED_ORIGINS: https://nebula-rum.github.io
-      - name: Check that the API answers
+      - name: Check that the login, the data and the API answer
         if: steps.key.outputs.found
         run: |
+          HOST=ep-flat-sea-bg56bhrc
+          for url in "https://$HOST.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth/get-session" \
+                     "https://$HOST.apirest.c-9.eu-central-1.aws.neon.tech/neondb/rest/v1/weights"; do
+            curl -sS -m 30 --retry 3 --retry-all-errors -D headers -o /dev/null -H "Origin: https://nebula-rum.github.io" "$url"
+            echo "$url"; head -1 headers; grep -i "^access-control-allow-origin" headers
+            if grep -q "^HTTP.* 5" headers; then exit 1; fi
+          done
           # Without a sign-in the right answer is 401, with permission for the website to read it.
           curl -sS -m 30 --retry 3 --retry-all-errors -D headers -o body -X POST -H "Origin: https://nebula-rum.github.io" \
             https://br-lingering-fire-bgtkw5l3-api.compute.c-9.eu-central-1.aws.neon.tech/sync

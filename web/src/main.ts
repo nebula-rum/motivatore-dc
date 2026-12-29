@@ -8,6 +8,7 @@ import {
   SPORTS, addDays, date, daysBetween, esc, hours, kg, km, metres, monday, num, onePerDay, shortDate,
   sportGroup, today, trend, type SportGroup,
 } from "./format.ts";
+import { message, offline } from "./errors.ts";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const env = import.meta.env;
@@ -30,6 +31,11 @@ async function start() {
 }
 
 async function render() {
+  await draw(true);
+}
+
+/** Draws the current page. A dropped connection gets one more try before the person sees it. */
+async function draw(again: boolean) {
   const mine = ++visit;
   cleanup?.();
   cleanup = undefined;
@@ -44,23 +50,26 @@ async function render() {
       a.toggleAttribute("aria-current", a.getAttribute("href") === `#/${page}`));
     const main = app.querySelector("main")!;
     main.setAttribute("aria-busy", "true");
-    const draw = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
+    const show = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
       : page === "peso" ? await weightPage()
       : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe }) : await overviewPage();
     if (mine !== visit) return;
     main.removeAttribute("aria-busy");
-    draw(main);
+    show(main);
     scrollTo(0, 0);
   } catch (error) {
     if (mine !== visit) return;
+    if (again && offline(error)) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (mine === visit) await draw(false);
+      return;
+    }
     console.error(error);
     const main = app.querySelector("main") ?? app;
     main.innerHTML = `<section class="empty"><h1>Dati non caricati</h1><p>${esc(message(error))}</p><button class="primary" id="again">Riprova</button></section>`;
     main.querySelector("#again")!.addEventListener("click", render);
   }
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function shell() {
   app.innerHTML = `

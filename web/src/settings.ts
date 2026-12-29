@@ -1,7 +1,7 @@
 import type { Api, Profile, SyncRun } from "./api.ts";
+import { message } from "./errors.ts";
 import { date, esc, num, today } from "./format.ts";
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const KEY_PAGE = "https://connect.garmin.com/app/settings/personalApiToken";
 
 interface Page {
