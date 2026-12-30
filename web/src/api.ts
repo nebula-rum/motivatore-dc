@@ -30,12 +30,6 @@ export interface SyncRun { started_at: string; finished_at: string | null; statu
 export interface Profile { display_name: string | null; birth_date: string | null; height_cm: number | null; goal_kg: number | null; avatar: string | null; arcgis_key: string | null }
 export const NO_PROFILE: Profile = { display_name: null, birth_date: null, height_cm: null, goal_kg: null, avatar: null, arcgis_key: null };
 
-/** Services whose key expires. */
-export type KeyProvider = "garmin" | "esri";
-export type KeyDates = Partial<Record<KeyProvider, string>>;
-/** When each service was connected. */
-export type Connections = Partial<Record<"garmin" | "resend", string>>;
-
 export type Meal = "colazione" | "pranzo" | "cena" | "spuntino";
 /** For one portion. Ingredients and steps have one item per line, as typed. */
 export interface Recipe {
@@ -65,15 +59,10 @@ export interface Api {
   profile(): Promise<Profile>;
   /** Changes only the fields given. */
   saveProfile(changes: Partial<Profile>): Promise<void>;
-  connections(): Promise<Connections>;
-  keyDates(): Promise<KeyDates>;
-  /** The day a key expires, or null to forget it. */
-  saveKeyDate(provider: KeyProvider, day: string | null): Promise<void>;
+  /** When Garmin was connected, or null. */
+  garminSince(): Promise<string | null>;
   connectGarmin(key: string): Promise<void>;
   disconnectGarmin(): Promise<void>;
-  /** Sends a first email, and keeps the key only if it leaves. */
-  connectMail(key: string): Promise<void>;
-  disconnectMail(): Promise<void>;
   lastSync(): Promise<SyncRun | null>;
   syncNow(): Promise<{ status: string; message: string | null; filesLeft: number }>;
   recipes(): Promise<Recipe[]>;

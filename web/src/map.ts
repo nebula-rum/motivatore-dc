@@ -75,6 +75,11 @@ export function trackMap(host: HTMLElement, track: Track, onHover: (index: numbe
     map.removeLayer("satellite");
     map.removeSource("satellite");
     addSatellite(BLURRY);
+    const note = document.createElement("p");
+    note.className = "page error";
+    note.setAttribute("role", "status");
+    note.innerHTML = `Le foto nitide di Esri non arrivano, forse la chiave è scaduta. Puoi cambiarla nelle <a href="#/impostazioni">impostazioni</a>.`;
+    host.parentElement!.after(note);
   });
 
   const addTrack = () => {

@@ -12,7 +12,6 @@ export default defineConfig({
         // Encrypts the keys people save in the site's settings.
         CONNECTIONS_SECRET: { value: process.env.CONNECTIONS_SECRET, required: true },
         ALLOWED_ORIGINS: { value: process.env.ALLOWED_ORIGINS, required: true, type: "config" },
-        SITE_URL: { value: process.env.SITE_URL, required: true, type: "config" },
       },
     },
   },

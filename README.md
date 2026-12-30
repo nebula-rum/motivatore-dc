@@ -30,8 +30,6 @@ After that, every change on `main` publishes the part it touches. Changes to `db
 
 Each person's Garmin key is checked with Garmin, encrypted by the API and stored in `connections`. The website can see
 that a connection exists, never the key. The encryption key is derived from `NEON_API_KEY` when the backend is deployed:
-if that key is replaced, connect Garmin again. A Garmin key lasts one year at most, and the site
-cannot read its date, so each person types it in the settings. The site shows a notice from two weeks before. Emails go out
-too if the person adds their own [Resend](https://resend.com) key, which is stored the same way.
+if that key is replaced, connect Garmin again. A Garmin key lasts one year at most, and the site says when it stops working.
 
 The repository is public: never commit keys, `.env` files or personal data.

@@ -1,5 +1,5 @@
 import {
-  NO_PROFILE, type Activity, type Api, type Connections, type KeyDates, type MealSet, type Planned, type Profile, type Recipe,
+  NO_PROFILE, type Activity, type Api, type MealSet, type Planned, type Profile, type Recipe,
   type ShoppingMark, type Track, type Weight,
 } from "./api.ts";
 import { IDEAS } from "./ideas.ts";
@@ -12,8 +12,7 @@ export function demoApi(): Api {
   const now = today();
   let signedIn = true;
   let profile: Profile = { ...NO_PROFILE, display_name: "Prova", goal_kg: 95 };
-  const connections: Connections = {};
-  const keyDates: KeyDates = {};
+  let garminSince: string | null = null;
 
   const names: [string, string, number, number][] = [
     ["Giro del lago", "gravel_cycling", 42, 520], ["Sterrati e argine", "gravel_cycling", 28, 140],
@@ -90,13 +89,9 @@ export function demoApi(): Api {
     })),
     profile: async () => profile,
     saveProfile: async (changes) => void (profile = { ...profile, ...changes }),
-    connections: async () => ({ ...connections }),
-    keyDates: async () => ({ ...keyDates }),
-    saveKeyDate: async (provider, day) => void (day ? (keyDates[provider] = day) : delete keyDates[provider]),
-    connectGarmin: async () => void (connections.garmin = new Date().toISOString()),
-    disconnectGarmin: async () => void delete connections.garmin,
-    connectMail: async () => void (connections.resend = new Date().toISOString()),
-    disconnectMail: async () => void delete connections.resend,
+    garminSince: async () => garminSince,
+    connectGarmin: async () => void (garminSince = new Date().toISOString()),
+    disconnectGarmin: async () => void (garminSince = null),
     lastSync: async () => ({ started_at: new Date().toISOString(), finished_at: new Date().toISOString(), status: "ok", message: null, files_left: 0 }),
     recipes: async () => [...recipes].sort(byName),
     saveRecipe: async (recipe, id) => put(recipes, recipe, id),

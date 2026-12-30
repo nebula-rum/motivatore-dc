@@ -10,7 +10,6 @@ import {
   sportGroup, today, trend, type SportGroup,
 } from "./format.ts";
 import { message, offline } from "./errors.ts";
-import { keyNotices } from "./notices.ts";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const env = import.meta.env;
@@ -64,7 +63,7 @@ async function draw(again: boolean) {
     const show = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
       : page === "peso" ? await weightPage()
       : PARTS[1]!.pages.some(([path]) => path === page) ? await (await import("./foodpage.ts")).foodPage({ api, render }, page, id)
-      : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe, showNotices }) : await overviewPage();
+      : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe }) : await overviewPage();
     if (mine !== visit) return;
     main.removeAttribute("aria-busy");
     show(main);
@@ -90,8 +89,7 @@ function shell() {
       <div class="mine"><span id="me"></span><button id="out">Esci</button>
         <a class="gear" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni">${GEAR}</a></div>
       <nav id="pages" aria-label="Pagine"></nav></header>
-    <div id="notices" role="status"></div><main></main>`;
-  showNotices();
+    <main></main>`;
   api.profile().then(showMe, () => {}); // a missing picture must not stop the page
   app.querySelector("#out")!.addEventListener("click", async () => {
     await api.signOut();
@@ -99,18 +97,6 @@ function shell() {
     location.hash = "#/";
     render();
   });
-}
-
-/** Keys that expired or soon will, on every page. */
-async function showNotices() {
-  try {
-    const [profile, connections, dates] = await Promise.all([api.profile(), api.connections(), api.keyDates()]);
-    const list = keyNotices([...(connections.garmin ? ["garmin" as const] : []), ...(profile.arcgis_key ? ["esri" as const] : [])], dates, today());
-    const box = app.querySelector("#notices");
-    if (box) box.innerHTML = list.map((text) => `<p>${esc(text)} <a href="#/impostazioni">Apri le impostazioni</a></p>`).join("");
-  } catch (error) {
-    console.error(error); // the page itself says when there is no connection
-  }
 }
 
 function showMe(profile: Profile) {
