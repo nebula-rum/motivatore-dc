@@ -22,7 +22,11 @@ let visit = 0; // guards against a slow page drawing over the one opened after i
 let filter: SportGroup | "tutto" = "tutto";
 let search = "";
 
-const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"]];
+/** The big parts of the site, each with its own pages. The first page is where the part opens. */
+const PARTS: { name: string; pages: [string, string][] }[] = [
+  { name: "Allenamento", pages: [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"]] },
+  { name: "Alimentazione", pages: [["ricette", "Ricettario"], ["set", "Set di pasti"], ["spesa", "Spesa"]] },
+];
 const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
   <path d="M10.1 5.1L10.3 2.1L13.7 2.1L13.9 5.1L15.5 5.7L17.8 3.8L20.2 6.2L18.3 8.5L18.9 10.1L21.9 10.3L21.9 13.7L18.9 13.9L18.3 15.5L20.2 17.8L17.8 20.2L15.5 18.3L13.9 18.9L13.7 21.9L10.3 21.9L10.1 18.9L8.5 18.3L6.2 20.2L3.8 17.8L5.7 15.5L5.1 13.9L2.1 13.7L2.1 10.3L5.1 10.1L5.7 8.5L3.8 6.2L6.2 3.8L8.5 5.7Z"/><circle cx="12" cy="12" r="3.2"/></svg>`;
 
@@ -50,12 +54,16 @@ async function draw(again: boolean) {
     }
     const [page = "", id] = location.hash.replace(/^#\/?/, "").split("/");
     if (!app.querySelector("main")) shell();
-    app.querySelectorAll("nav a, .gear").forEach((a) =>
+    const part = PARTS.find((p) => p.pages.some(([path]) => path === page));
+    app.querySelector("#pages")!.innerHTML = (part?.pages ?? []).map(([path, label]) => `<a href="#/${path}">${label}</a>`).join("");
+    app.querySelectorAll("#pages a, .gear").forEach((a) =>
       a.toggleAttribute("aria-current", a.getAttribute("href") === `#/${page}`));
+    app.querySelectorAll("#parts a").forEach((a) => a.toggleAttribute("aria-current", a.textContent === part?.name));
     const main = app.querySelector("main")!;
     main.setAttribute("aria-busy", "true");
     const show = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
       : page === "peso" ? await weightPage()
+      : PARTS[1]!.pages.some(([path]) => path === page) ? await (await import("./foodpage.ts")).foodPage({ api, render }, page, id)
       : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe, showNotices }) : await overviewPage();
     if (mine !== visit) return;
     main.removeAttribute("aria-busy");
@@ -78,10 +86,10 @@ async function draw(again: boolean) {
 function shell() {
   app.innerHTML = `
     ${api.demo ? `<p class="demo">Dati inventati, per provare il sito. Niente viene salvato.</p>` : ""}
-    <header><a class="brand" href="#/">Allenamento</a>
-      <nav>${NAV.map(([path, label]) => `<a href="#/${path}">${label}</a>`).join("")}</nav>
+    <header><nav id="parts" aria-label="Sezioni">${PARTS.map((p) => `<a href="#/${p.pages[0]![0]}">${p.name}</a>`).join("")}</nav>
       <div class="mine"><span id="me"></span><button id="out">Esci</button>
-        <a class="gear" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni">${GEAR}</a></div></header>
+        <a class="gear" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni">${GEAR}</a></div>
+      <nav id="pages" aria-label="Pagine"></nav></header>
     <div id="notices" role="status"></div><main></main>`;
   showNotices();
   api.profile().then(showMe, () => {}); // a missing picture must not stop the page

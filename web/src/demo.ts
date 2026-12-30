@@ -1,5 +1,9 @@
-import { NO_PROFILE, type Activity, type Api, type Connections, type KeyDates, type Profile, type Track, type Weight } from "./api.ts";
-import { addDays, today } from "./format.ts";
+import {
+  NO_PROFILE, type Activity, type Api, type Connections, type KeyDates, type MealSet, type Planned, type Profile, type Recipe,
+  type ShoppingMark, type Track, type Weight,
+} from "./api.ts";
+import { IDEAS } from "./ideas.ts";
+import { addDays, monday, today } from "./format.ts";
 
 /** Invented data, so the site can be tried before any account exists. Nothing is saved. */
 export function demoApi(): Api {
@@ -35,6 +39,18 @@ export function demoApi(): Api {
   for (let back = 90; back >= 0; back -= 1 + Math.round(random() * 2)) {
     weights.push({ id: `w${back}`, day: addDays(now, -back), kg: Number((102 + back * 0.033 + (random() - 0.5) * 1.6).toFixed(1)), source: "garmin" });
   }
+
+  const recipes: Recipe[] = [1, 3, 5, 11, 14].map((i, n) => ({ ...IDEAS[i]!, id: `r${n}`, favorite: n % 2 === 0 }));
+  const sets: MealSet[] = [{ id: "s0", name: "Giornata in ufficio", note: "Si prepara la sera prima.", recipe_ids: ["r0", "r1", "r3", "r4"] }];
+  const weeks = new Map<string, Planned[]>([[monday(now), [{ recipe_id: "r0", portions: 3 }, { recipe_id: "r1", portions: 2 }, { recipe_id: "r3", portions: 2 }]]]);
+  const shopping = new Map<string, ShoppingMark[]>();
+  const put = <T extends { id: string }>(rows: T[], row: Omit<T, "id">, id: string = crypto.randomUUID()) => {
+    const old = rows.find((r) => r.id === id);
+    if (old) Object.assign(old, row);
+    else rows.push({ ...row, id } as T);
+    return id;
+  };
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
   function track(id: string): Track {
     const activity = activities.find((a) => a.id === id)!;
@@ -82,6 +98,18 @@ export function demoApi(): Api {
     connectMail: async () => void (connections.resend = new Date().toISOString()),
     disconnectMail: async () => void delete connections.resend,
     lastSync: async () => ({ started_at: new Date().toISOString(), finished_at: new Date().toISOString(), status: "ok", message: null, files_left: 0 }),
+    recipes: async () => [...recipes].sort(byName),
+    saveRecipe: async (recipe, id) => put(recipes, recipe, id),
+    deleteRecipe: async (id) => void recipes.splice(recipes.findIndex((r) => r.id === id), 1),
+    mealSets: async () => [...sets].sort(byName),
+    saveMealSet: async (set, id) => put(sets, set, id),
+    deleteMealSet: async (id) => void sets.splice(sets.findIndex((s) => s.id === id), 1),
+    planned: async (week) => (weeks.get(week) ?? []).filter((d) => recipes.some((r) => r.id === d.recipe_id)),
+    savePlanned: async (week, dishes) => void weeks.set(week, [
+      ...(weeks.get(week) ?? []).filter((d) => !dishes.some((n) => n.recipe_id === d.recipe_id)), ...dishes.filter((d) => d.portions > 0)]),
+    shopping: async (week) => [...(shopping.get(week) ?? [])],
+    saveShopping: async (week, mark) => void shopping.set(week, [...(shopping.get(week) ?? []).filter((m) => m.name !== mark.name), mark]),
+    deleteShopping: async (week, name) => void shopping.set(week, (shopping.get(week) ?? []).filter((m) => m.name !== name)),
     syncNow: async () => ({ status: "ok", message: null, filesLeft: 0 }),
   };
 }

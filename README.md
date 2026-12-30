@@ -1,6 +1,6 @@
 # Allenamento
 
-A private site for training, weight and ride maps, fed by Garmin Connect. The interface is in Italian.
+A private site for training, weight, ride maps and recipes, fed by Garmin Connect. The interface is in Italian.
 
 - `web/`: the website (Vite, plain TypeScript). Without the `VITE_*` addresses, or with `?demo`, it shows invented data.
 - `functions/`: the API on Neon Functions. It syncs Garmin twice a day, keeps the

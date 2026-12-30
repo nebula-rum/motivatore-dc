@@ -36,6 +36,19 @@ export type KeyDates = Partial<Record<KeyProvider, string>>;
 /** When each service was connected. */
 export type Connections = Partial<Record<"garmin" | "resend", string>>;
 
+export type Meal = "colazione" | "pranzo" | "cena" | "spuntino";
+/** For one portion. Ingredients and steps have one item per line, as typed. */
+export interface Recipe {
+  id: string; name: string; meal: Meal; minutes: number | null; portable: boolean; favorite: boolean;
+  ingredients: string; steps: string; kcal: number | null; protein_g: number | null;
+}
+/** Dishes that go together, for one kind of day. */
+export interface MealSet { id: string; name: string; note: string; recipe_ids: string[] }
+/** A dish chosen for a week, without a day: it is there to shop for, not to keep a diary. */
+export interface Planned { recipe_id: string; portions: number }
+/** A tick on a line of the week's shopping list, or something added by hand. */
+export interface ShoppingMark { name: string; done: boolean; manual: boolean }
+
 export interface Api {
   demo: boolean;
   signedInAs(): Promise<string | null>;
@@ -63,4 +76,18 @@ export interface Api {
   disconnectMail(): Promise<void>;
   lastSync(): Promise<SyncRun | null>;
   syncNow(): Promise<{ status: string; message: string | null; filesLeft: number }>;
+  recipes(): Promise<Recipe[]>;
+  /** Without an id it is a new one. Gives back its id. The same goes for sets. */
+  saveRecipe(recipe: Omit<Recipe, "id">, id?: string): Promise<string>;
+  deleteRecipe(id: string): Promise<void>;
+  mealSets(): Promise<MealSet[]>;
+  saveMealSet(set: Omit<MealSet, "id">, id?: string): Promise<string>;
+  deleteMealSet(id: string): Promise<void>;
+  /** A week is named by its Monday. */
+  planned(week: string): Promise<Planned[]>;
+  /** Replaces the portions of these dishes; zero takes a dish out. */
+  savePlanned(week: string, dishes: Planned[]): Promise<void>;
+  shopping(week: string): Promise<ShoppingMark[]>;
+  saveShopping(week: string, mark: ShoppingMark): Promise<void>;
+  deleteShopping(week: string, name: string): Promise<void>;
 }

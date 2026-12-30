@@ -1,5 +1,8 @@
 import { createClient } from "@neon/neon-js/supabase";
-import { NO_PROFILE, type Activity, type Api, type DayMetrics, type Profile, type SyncRun, type Weight } from "./api.ts";
+import {
+  NO_PROFILE, type Activity, type Api, type DayMetrics, type MealSet, type Planned, type Profile, type Recipe, type ShoppingMark,
+  type SyncRun, type Weight,
+} from "./api.ts";
 
 const ACTIVITY =
   "id,name,sport,start_local,duration_s,moving_s,distance_m,ascent_m,avg_speed_mps,avg_hr,max_hr," +
@@ -42,6 +45,14 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
       throw new Error(told || `Il server ha risposto ${response.status}`);
     }
     return response.json();
+  }
+
+  /** Adds a row, or changes the one with this id. */
+  async function put(table: string, row: object, id?: string): Promise<string> {
+    const rows = client.from(table);
+    const [saved] = check<{ id: string }[] | null>(await (id ? rows.update(row).eq("id", id) : rows.insert(row)).select("id")) ?? [];
+    if (!saved) throw new Error("questa voce non esiste più.");
+    return saved.id;
   }
 
   return {
@@ -113,5 +124,36 @@ export function neonApi(urls: { auth: string; data: string; api: string }): Api 
       return runs?.[0] ?? null;
     },
     syncNow: () => call("/sync", "POST"),
+    recipes: () => all<Recipe>((from, to) =>
+      client.from("recipes").select("id,name,meal,minutes,portable,favorite,ingredients,steps,kcal,protein_g").order("name").order("id").range(from, to)),
+    saveRecipe: (recipe, id) => put("recipes", recipe, id),
+    async deleteRecipe(id) {
+      check(await client.from("recipes").delete().eq("id", id));
+    },
+    mealSets: () => all<MealSet>((from, to) =>
+      client.from("meal_sets").select("id,name,note,recipe_ids").order("name").order("id").range(from, to)),
+    saveMealSet: (set, id) => put("meal_sets", set, id),
+    async deleteMealSet(id) {
+      check(await client.from("meal_sets").delete().eq("id", id));
+    },
+    async planned(week) {
+      return check<Planned[] | null>(await client.from("planned_recipes").select("recipe_id,portions").eq("week", week)) ?? [];
+    },
+    async savePlanned(week, dishes) {
+      const keep = dishes.filter((d) => d.portions > 0), out = dishes.filter((d) => d.portions <= 0);
+      if (keep.length)
+        check(await client.from("planned_recipes").upsert(keep.map((d) => ({ week, ...d })), { onConflict: "user_id,week,recipe_id" }));
+      if (out.length)
+        check(await client.from("planned_recipes").delete().eq("week", week).in("recipe_id", out.map((d) => d.recipe_id)));
+    },
+    async shopping(week) {
+      return check<ShoppingMark[] | null>(await client.from("shopping").select("name,done,manual").eq("week", week).order("name")) ?? [];
+    },
+    async saveShopping(week, mark) {
+      check(await client.from("shopping").upsert({ week, ...mark }, { onConflict: "user_id,week,name" }));
+    },
+    async deleteShopping(week, name) {
+      check(await client.from("shopping").delete().eq("week", week).eq("name", name));
+    },
   };
 }

@@ -160,3 +160,66 @@ create policy own_all on key_dates for all to authenticated
   using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id);
 drop policy if exists own_read on connections;
 create policy own_read on connections for select to authenticated using ((select auth.user_id()) = user_id);
+
+-- Food: a recipe book, sets of meals and the dishes to shop for. All of it is written in the website.
+create table if not exists recipes (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     text not null default (auth.user_id()),
+  name        text not null check (char_length(name) between 1 and 80),
+  meal        text not null check (meal in ('colazione', 'pranzo', 'cena', 'spuntino')),
+  minutes     smallint check (minutes between 0 and 600),
+  portable    boolean not null default false,
+  favorite    boolean not null default false,
+  -- for one portion, one item per line
+  ingredients text not null default '' check (char_length(ingredients) <= 4000),
+  steps       text not null default '' check (char_length(steps) <= 8000),
+  kcal        smallint check (kcal between 0 and 5000),
+  protein_g   smallint check (protein_g between 0 and 500),
+  unique (user_id, name),
+  unique (user_id, id)
+);
+-- A deleted recipe may stay in recipe_ids: the website skips it.
+create table if not exists meal_sets (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    text not null default (auth.user_id()),
+  name       text not null check (char_length(name) between 1 and 80),
+  note       text not null default '' check (char_length(note) <= 500),
+  recipe_ids uuid[] not null default '{}' check (cardinality(recipe_ids) <= 50),
+  unique (user_id, name)
+);
+create table if not exists planned_recipes (
+  user_id   text not null default (auth.user_id()),
+  week      date not null check (extract(isodow from week) = 1),
+  recipe_id uuid not null,
+  portions  smallint not null check (portions between 1 and 50),
+  primary key (user_id, week, recipe_id),
+  foreign key (user_id, recipe_id) references recipes (user_id, id) on delete cascade
+);
+create table if not exists shopping (
+  user_id text not null default (auth.user_id()),
+  week    date not null check (extract(isodow from week) = 1),
+  name    text not null check (char_length(name) between 1 and 200),
+  done    boolean not null default false,
+  manual  boolean not null default false,
+  primary key (user_id, week, name)
+);
+
+do $$
+declare
+  t text;
+  columns text;
+begin
+  for t, columns in values
+    ('recipes', 'name, meal, minutes, portable, favorite, ingredients, steps, kcal, protein_g'),
+    ('meal_sets', 'name, note, recipe_ids'),
+    ('planned_recipes', 'week, recipe_id, portions'),
+    ('shopping', 'week, name, done, manual')
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public, anonymous, authenticated', t);
+    execute format('grant select, delete, insert (%s), update (%s) on %I to authenticated', columns, columns, t);
+    execute format('drop policy if exists own_all on %I', t);
+    execute format('create policy own_all on %I for all to authenticated
+      using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id)', t);
+  end loop;
+end $$;

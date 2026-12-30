@@ -1,4 +1,4 @@
-:root { --number: "Barlow Condensed", "Arial Narrow", sans-serif; scroll-padding-top: 76px; }
+:root { --number: "Barlow Condensed", "Arial Narrow", sans-serif; scroll-padding-top: 124px; }
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 Barlow, system-ui, sans-serif; }
 h1, h2, p, dl, dd, table { margin: 0; }
@@ -10,8 +10,11 @@ a { color: inherit; text-underline-offset: 3px; }
 .big { font: 600 52px/1.1 var(--number); margin-top: 6px; }
 .demo { background: var(--track); color: var(--on-track); text-align: center; padding: 6px 16px; font-weight: 600; font-size: 15px; }
 
-header { position: sticky; top: 0; z-index: 10; background: var(--band); color: var(--on-band); display: flex; align-items: center; gap: 4px 28px; flex-wrap: wrap; padding: 10px max(20px, calc(50vw - 600px)); }
-.brand { font: 600 26px/1 var(--number); text-decoration: none; }
+header { position: sticky; top: 0; z-index: 10; background: var(--band); color: var(--on-band); display: flex; align-items: center; flex-wrap: wrap; padding: 6px max(20px, calc(50vw - 600px)) 0; }
+#parts { gap: 28px; }
+#parts a { padding: 0; font: 600 26px/1 var(--number); text-transform: uppercase; color: var(--band-muted); }
+#parts a[aria-current] { color: inherit; }
+#pages { flex-basis: 100%; margin-left: -12px; }
 nav { display: flex; gap: 4px; }
 nav a, header button, .gear { min-height: 44px; display: grid; place-items: center; padding: 0 12px; text-decoration: none; }
 nav a[aria-current], .gear[aria-current] { box-shadow: inset 0 -3px var(--band-accent); }
@@ -39,7 +42,7 @@ button.plain { background: none; border: 0; color: inherit; text-decoration: und
 button:disabled { opacity: .5; cursor: default; }
 .more { display: inline-block; padding: 10px 0; }
 label { display: grid; gap: 4px; margin-top: 14px; font-weight: 600; }
-input, textarea { font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; padding: 10px 12px; min-height: 46px; width: 100%; }
+input, textarea, select { font: inherit; font-weight: 400; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; padding: 10px 12px; min-height: 46px; width: 100%; }
 form { max-width: 440px; }
 .error { color: var(--error); margin-top: 8px; }
 .login { min-height: 100vh; display: grid; place-items: center; background: var(--band); padding: 20px; }
@@ -119,13 +122,54 @@ html:has(.maplibregl-pseudo-fullscreen) { overflow: hidden; scrollbar-gutter: st
 .themes i { display: flex; height: 34px; border-radius: 4px; overflow: hidden; border: 1px solid var(--rule); }
 .themes b { flex: 1; }
 
+.food form { margin-top: 28px; }
+.food select { cursor: pointer; }
+.food button.primary + .plain, .food .plain + .plain { margin-left: 16px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 32px; margin: 12px 0 0; padding: 0; list-style: none; }
+.cards li { border-top: 1px solid var(--rule); padding: 12px 0 14px; display: flex; gap: 10px; align-items: start; justify-content: space-between; }
+.cards a { font-weight: 600; text-decoration: none; }
+.cards a:hover { text-decoration: underline; }
+.cards small { display: block; color: var(--muted); font-size: 15px; }
+.cards .plain, .cards .star { flex: none; }
+.star { background: none; border: 0; color: var(--track); font-size: 24px; line-height: 1; min-width: 44px; min-height: 44px; margin: -8px -10px 0 0; cursor: pointer; }
+.food h2 { margin-top: 32px; }
+.food .columns h2 { margin-top: 0; }
+.food .columns { align-items: start; }
+.lines { margin: 10px 0 0; padding-left: 20px; }
+.lines li + li { margin-top: 6px; }
+.food label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 4px; font-weight: 400; cursor: pointer; }
+.food input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--track); flex: none; }
+.food fieldset { border: 0; padding: 0; margin: 18px 0 0; }
+.food legend { font-weight: 600; padding: 0; }
+.food summary { padding: 11px 0; cursor: pointer; font-weight: 600; margin-top: 18px; }
+#food > .sub { margin-bottom: 14px; }
+.set { border-top: 1px solid var(--rule); padding: 18px 0; }
+.food .set h2 { margin: 0; }
+.week { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.food .week h2 { margin: 0; text-align: center; }
+.steps { display: flex; align-items: center; gap: 4px; flex: none; }
+.steps button { width: 44px; height: 44px; border: 1px solid var(--muted); border-radius: 4px; background: none; color: inherit; font: inherit; font-size: 20px; cursor: pointer; }
+.steps b { min-width: 30px; text-align: center; }
+.shopping { columns: 2; column-gap: 48px; }
+.shopping section { break-inside: avoid; padding-top: 18px; }
+.food .shopping h3 { margin: 0; font: 600 20px/1.2 var(--number); }
+.shopping ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.shopping li { display: flex; gap: 12px; border-top: 1px solid var(--rule); }
+.food .shopping label { flex: 1; margin: 0; }
+.shopping label b { margin-left: auto; text-align: right; }
+.shopping label:has(:checked) { color: var(--muted); text-decoration: line-through; }
+
 @media (max-width: 800px) {
+  .shopping { columns: 1; }
   .columns { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .figures { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 640px) {
-  header { padding: 6px 12px; gap: 4px; }
-  .brand, #me { display: none; }
+  header { padding: 2px 12px 0; }
+  #me { display: none; }
+  #parts { gap: 16px; }
+  #parts a { font-size: 21px; padding: 0; }
+  #pages { margin-left: 0; }
   nav { gap: 0; }
   nav a, header button, .gear { padding: 0 8px; }
   .gear { margin-right: 0; }
@@ -138,3 +182,8 @@ html:has(.maplibregl-pseudo-fullscreen) { overflow: hidden; scrollbar-gutter: st
   .filters input { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 370px) {
+  #parts { gap: 12px; }
+  #parts a { font-size: 18px; }
+  header button, .gear { padding: 0 5px; }
+}
