@@ -36,6 +36,18 @@ export type KeyDates = Partial<Record<KeyProvider, string>>;
 /** When each service was connected. */
 export type Connections = Partial<Record<"garmin" | "resend", string>>;
 
+export type Meal = "colazione" | "pranzo" | "cena" | "spuntino";
+export type DayKind = "riposo" | "breve" | "lunga";
+/** Values for 100 g, as on the label. `piece_g` is the weight of one piece, for food bought by number. */
+export interface Food { id: string; name: string; aisle: string; kcal: number; protein_g: number; piece_g: number | null; favorite: boolean }
+/** `kcal` and `protein_g` count only when there are no ingredients, as for a meal out. */
+export interface Dish { id: string; name: string; meal: Meal; ingredients: { food_id: string; g: number }[]; kcal: number | null; protein_g: number | null; favorite: boolean }
+export interface PlannedMeal { day: string; meal: Meal; dish_id: string }
+export interface FoodTargets { kcal_rest: number | null; kcal_short: number | null; kcal_long: number | null; protein_g: number | null }
+export const NO_TARGETS: FoodTargets = { kcal_rest: null, kcal_short: null, kcal_long: null, protein_g: null };
+/** A tick on a line of the week's shopping list, or something added by hand. */
+export interface ShoppingMark { name: string; done: boolean; manual: boolean }
+
 export interface Api {
   demo: boolean;
   signedInAs(): Promise<string | null>;
@@ -63,4 +75,23 @@ export interface Api {
   disconnectMail(): Promise<void>;
   lastSync(): Promise<SyncRun | null>;
   syncNow(): Promise<{ status: string; message: string | null; filesLeft: number }>;
+  foods(): Promise<Food[]>;
+  /** Without an id it is a new one. The same goes for dishes. */
+  saveFood(food: Omit<Food, "id">, id?: string): Promise<void>;
+  deleteFood(id: string): Promise<void>;
+  dishes(): Promise<Dish[]>;
+  saveDish(dish: Omit<Dish, "id">, id?: string): Promise<void>;
+  deleteDish(id: string): Promise<void>;
+  /** Both days included. */
+  plan(from: string, to: string): Promise<PlannedMeal[]>;
+  saveMeals(meals: PlannedMeal[]): Promise<void>;
+  clearMeal(day: string, meal: Meal): Promise<void>;
+  dayKinds(from: string, to: string): Promise<Record<string, DayKind>>;
+  /** Null goes back to what Garmin recorded. */
+  saveDayKind(day: string, kind: DayKind | null): Promise<void>;
+  foodTargets(): Promise<FoodTargets>;
+  saveFoodTargets(targets: FoodTargets): Promise<void>;
+  shopping(week: string): Promise<ShoppingMark[]>;
+  saveShopping(week: string, mark: ShoppingMark): Promise<void>;
+  deleteShopping(week: string, name: string): Promise<void>;
 }

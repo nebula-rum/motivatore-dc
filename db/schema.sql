@@ -160,3 +160,83 @@ create policy own_all on key_dates for all to authenticated
   using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id);
 drop policy if exists own_read on connections;
 create policy own_read on connections for select to authenticated using ((select auth.user_id()) = user_id);
+
+-- Food: what the person eats, the week's meals and the shopping list. All of it is written in the website.
+create table if not exists foods (
+  id        uuid primary key default gen_random_uuid(),
+  user_id   text not null default (auth.user_id()),
+  name      text not null check (char_length(name) between 1 and 80),
+  aisle     text not null default 'Altro' check (char_length(aisle) between 1 and 40),
+  -- for 100 g, as on the label
+  kcal      numeric(5, 1) not null check (kcal between 0 and 900),
+  protein_g numeric(4, 1) not null check (protein_g between 0 and 100),
+  piece_g   numeric(6, 1) check (piece_g > 0),
+  favorite  boolean not null default false,
+  unique (user_id, name)
+);
+create table if not exists dishes (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     text not null default (auth.user_id()),
+  name        text not null check (char_length(name) between 1 and 80),
+  meal        text not null check (meal in ('colazione', 'pranzo', 'cena', 'spuntino')),
+  -- [{"food_id": "...", "g": 100}]
+  ingredients jsonb not null default '[]' check (jsonb_typeof(ingredients) = 'array' and pg_column_size(ingredients) < 8000),
+  -- an estimate, for dishes without ingredients
+  kcal        numeric(5, 0) check (kcal between 0 and 5000),
+  protein_g   numeric(4, 0) check (protein_g between 0 and 500),
+  favorite    boolean not null default false,
+  unique (user_id, meal, name),
+  unique (user_id, id)
+);
+create table if not exists meal_plan (
+  user_id text not null default (auth.user_id()),
+  day     date not null,
+  meal    text not null check (meal in ('colazione', 'pranzo', 'cena', 'spuntino')),
+  dish_id uuid not null,
+  primary key (user_id, day, meal),
+  foreign key (user_id, dish_id) references dishes (user_id, id) on delete cascade
+);
+-- Only the days where the person corrects what Garmin tells, or plans ahead.
+create table if not exists food_days (
+  user_id text not null default (auth.user_id()),
+  day     date not null,
+  kind    text not null check (kind in ('riposo', 'breve', 'lunga')),
+  primary key (user_id, day)
+);
+create table if not exists food_targets (
+  user_id    text primary key default (auth.user_id()),
+  kcal_rest  smallint check (kcal_rest between 1200 and 6000),
+  kcal_short smallint check (kcal_short between 1200 and 6000),
+  kcal_long  smallint check (kcal_long between 1200 and 6000),
+  protein_g  smallint check (protein_g between 20 and 400)
+);
+create table if not exists shopping (
+  user_id text not null default (auth.user_id()),
+  week    date not null check (extract(isodow from week) = 1),
+  name    text not null check (char_length(name) between 1 and 80),
+  done    boolean not null default false,
+  manual  boolean not null default false,
+  primary key (user_id, week, name)
+);
+
+do $$
+declare
+  t text;
+  columns text;
+begin
+  for t, columns in values
+    ('foods', 'name, aisle, kcal, protein_g, piece_g, favorite'),
+    ('dishes', 'name, meal, ingredients, kcal, protein_g, favorite'),
+    ('meal_plan', 'day, meal, dish_id'),
+    ('food_days', 'day, kind'),
+    ('food_targets', 'kcal_rest, kcal_short, kcal_long, protein_g'),
+    ('shopping', 'week, name, done, manual')
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('revoke all on %I from public, anonymous, authenticated', t);
+    execute format('grant select, delete, insert (%s), update (%s) on %I to authenticated', columns, columns, t);
+    execute format('drop policy if exists own_all on %I', t);
+    execute format('create policy own_all on %I for all to authenticated
+      using ((select auth.user_id()) = user_id) with check ((select auth.user_id()) = user_id)', t);
+  end loop;
+end $$;

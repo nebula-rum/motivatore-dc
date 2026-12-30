@@ -22,7 +22,7 @@ let visit = 0; // guards against a slow page drawing over the one opened after i
 let filter: SportGroup | "tutto" = "tutto";
 let search = "";
 
-const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"]];
+const NAV: [string, string][] = [["", "Panoramica"], ["attivita", "Attività"], ["peso", "Peso"], ["cibo", "Cibo"]];
 const GEAR = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
   <path d="M10.1 5.1L10.3 2.1L13.7 2.1L13.9 5.1L15.5 5.7L17.8 3.8L20.2 6.2L18.3 8.5L18.9 10.1L21.9 10.3L21.9 13.7L18.9 13.9L18.3 15.5L20.2 17.8L17.8 20.2L15.5 18.3L13.9 18.9L13.7 21.9L10.3 21.9L10.1 18.9L8.5 18.3L6.2 20.2L3.8 17.8L5.7 15.5L5.1 13.9L2.1 13.7L2.1 10.3L5.1 10.1L5.7 8.5L3.8 6.2L6.2 3.8L8.5 5.7Z"/><circle cx="12" cy="12" r="3.2"/></svg>`;
 
@@ -56,6 +56,7 @@ async function draw(again: boolean) {
     main.setAttribute("aria-busy", "true");
     const show = page === "attivita" ? (id ? await activityPage(id) : await activitiesPage())
       : page === "peso" ? await weightPage()
+      : page === "cibo" ? await (await import("./foodpage.ts")).foodPage({ api, render }, id)
       : page === "impostazioni" ? await (await import("./settings.ts")).settingsPage({ api, render, syncText, showMe, showNotices }) : await overviewPage();
     if (mine !== visit) return;
     main.removeAttribute("aria-busy");

@@ -1,5 +1,8 @@
-import { NO_PROFILE, type Activity, type Api, type Connections, type KeyDates, type Profile, type Track, type Weight } from "./api.ts";
-import { addDays, today } from "./format.ts";
+import {
+  NO_PROFILE, type Activity, type Api, type Connections, type DayKind, type Dish, type Food, type FoodTargets, type KeyDates, type Meal,
+  type PlannedMeal, type Profile, type ShoppingMark, type Track, type Weight,
+} from "./api.ts";
+import { addDays, monday, today } from "./format.ts";
 
 /** Invented data, so the site can be tried before any account exists. Nothing is saved. */
 export function demoApi(): Api {
@@ -35,6 +38,35 @@ export function demoApi(): Api {
   for (let back = 90; back >= 0; back -= 1 + Math.round(random() * 2)) {
     weights.push({ id: `w${back}`, day: addDays(now, -back), kg: Number((102 + back * 0.033 + (random() - 0.5) * 1.6).toFixed(1)), source: "garmin" });
   }
+
+  const foods: Food[] = ([
+    ["Mele", "Frutta e verdura", 52, 0.3, 180], ["Zucchine", "Frutta e verdura", 17, 1.2, null], ["Pane di segale", "Pane e cereali", 240, 8, null],
+    ["Riso basmati", "Pane e cereali", 350, 8, null], ["Orata", "Carne e pesce", 120, 20, null], ["Uova", "Latticini e uova", 140, 12.5, 55],
+    ["Kefir", "Latticini e uova", 55, 3.5, null], ["Fagioli in barattolo", "Dispensa", 95, 6.5, null], ["Olio d'oliva", "Dispensa", 900, 0, null],
+  ] as [string, string, number, number, number | null][]).map(([name, aisle, kcal, protein_g, piece_g], i) =>
+    ({ id: `f${i}`, name, aisle, kcal, protein_g, piece_g, favorite: i % 4 === 0 }));
+  const dishes: Dish[] = ([
+    ["Kefir, pane e mela", "colazione", [[6, 250], [2, 90], [0, 180]]], ["Uova e pane", "colazione", [[5, 110], [2, 100]]],
+    ["Riso freddo ai fagioli", "pranzo", [[3, 90], [7, 150], [1, 150], [8, 10]]], ["Pranzo fuori", "pranzo", []],
+    ["Orata e zucchine", "cena", [[4, 220], [1, 300], [2, 90], [8, 15]]], ["Frittata e insalata", "cena", [[5, 165], [1, 200], [2, 100], [8, 10]]],
+    ["Una mela", "spuntino", [[0, 180]]],
+  ] as [string, Meal, [number, number][]][]).map(([name, meal, parts], i) => ({
+    id: `d${i}`, name, meal, ingredients: parts.map(([food, g]) => ({ food_id: `f${food}`, g })),
+    kcal: parts.length ? null : 800, protein_g: parts.length ? null : 30, favorite: i % 3 === 0,
+  }));
+  let plan: PlannedMeal[] = Array.from({ length: 14 }, (_, i) => addDays(monday(now), i - 7)).flatMap((day, i) => i > 11 ? [] : [
+    { day, meal: "colazione" as const, dish_id: `d${i % 2}` }, { day, meal: "pranzo" as const, dish_id: `d${2 + (i % 3 === 2 ? 1 : 0)}` },
+    { day, meal: "cena" as const, dish_id: `d${4 + (i % 2)}` }, ...(i % 2 ? [] : [{ day, meal: "spuntino" as const, dish_id: "d6" }]),
+  ]);
+  const kinds: Record<string, DayKind> = { [addDays(monday(now), 5)]: "lunga" };
+  let targets: FoodTargets = { kcal_rest: 2000, kcal_short: 2200, kcal_long: 2500, protein_g: 110 };
+  const shopping = new Map<string, ShoppingMark[]>();
+  const put = <T extends { id: string }>(rows: T[], row: Omit<T, "id">, id?: string) => {
+    if (id) Object.assign(rows.find((r) => r.id === id)!, row);
+    else rows.push({ ...row, id: crypto.randomUUID() } as T);
+  };
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  const drop = (day: string, meal: Meal) => (plan = plan.filter((m) => m.day !== day || m.meal !== meal));
 
   function track(id: string): Track {
     const activity = activities.find((a) => a.id === id)!;
@@ -82,6 +114,25 @@ export function demoApi(): Api {
     connectMail: async () => void (connections.resend = new Date().toISOString()),
     disconnectMail: async () => void delete connections.resend,
     lastSync: async () => ({ started_at: new Date().toISOString(), finished_at: new Date().toISOString(), status: "ok", message: null, files_left: 0 }),
+    foods: async () => [...foods].sort(byName),
+    saveFood: async (food, id) => put(foods, food, id),
+    deleteFood: async (id) => void foods.splice(foods.findIndex((f) => f.id === id), 1),
+    dishes: async () => [...dishes].sort(byName),
+    saveDish: async (dish, id) => put(dishes, dish, id),
+    async deleteDish(id) {
+      dishes.splice(dishes.findIndex((d) => d.id === id), 1);
+      plan = plan.filter((m) => m.dish_id !== id);
+    },
+    plan: async (from, to) => plan.filter((m) => m.day >= from && m.day <= to),
+    saveMeals: async (meals) => meals.forEach((m) => { drop(m.day, m.meal); plan.push(m); }),
+    clearMeal: async (day, meal) => void drop(day, meal),
+    dayKinds: async () => ({ ...kinds }),
+    saveDayKind: async (day, kind) => void (kind ? (kinds[day] = kind) : delete kinds[day]),
+    foodTargets: async () => targets,
+    saveFoodTargets: async (changed) => void (targets = changed),
+    shopping: async (week) => [...(shopping.get(week) ?? [])],
+    saveShopping: async (week, mark) => void shopping.set(week, [...(shopping.get(week) ?? []).filter((m) => m.name !== mark.name), mark]),
+    deleteShopping: async (week, name) => void shopping.set(week, (shopping.get(week) ?? []).filter((m) => m.name !== name)),
     syncNow: async () => ({ status: "ok", message: null, filesLeft: 0 }),
   };
 }
